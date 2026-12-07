@@ -46,7 +46,7 @@
 | 文档入库 | 同步解析，大文件超时 | 异步队列（Redis Stream），上传 **0.15s** 返回，失败自动重试 + 死信 |
 | 用量成本 | 不统计 | 按模型单价计费，幂等上报、故障降级、定时对账补偿 |
 | 多租户 | 无 | 三层隔离（网关覆盖 Header → ThreadLocal → MyBatis 拦截器） |
-| 验证方式 | 手工点页面 | `smoke-test.sh` 22 项端到端断言，一条命令全绿 |
+| 验证方式 | 手工点页面 | `smoke-test.sh` 31 项端到端断言，一条命令全绿 |
 
 ---
 
@@ -137,7 +137,7 @@ flowchart TD
 | 执行面 | FastAPI · pymilvus · httpx · pypdf · python-docx | 全异步 I/O |
 | Embedding | 硅基流动 `BAAI/bge-m3`（1024 维） | 分批 + 429 重试 |
 | LLM | 智谱 `glm-4-flash`（OpenAI 兼容） | `trust_env=False` 防代理劫持 |
-| 认证 | JWT（jjwt 0.12.5）+ ApiKey 双认证 | |
+| 认证 | JWT（jjwt 0.12.5），网关统一校验并注入租户上下文 | 当前仅支持 JWT；ApiKey 服务端调用方式待接入方出现后再补 |
 | 前端 | Vue 3.5 · Vite · mdui · Tauri 2 | 开发端口 `1420` |
 | API 文档 | springdoc-openapi 2.3.0（本地调试用） | |
 
@@ -157,11 +157,12 @@ let-out-house/
 │   ├── V5__document_chunk.sql
 │   ├── V6__embedding_model_bge_m3.sql
 │   ├── V7__message_citations.sql
-│   └── V8__billing.sql
+│   ├── V8__billing.sql
+│   └── V9__kb_collection_uk.sql
 ├── scripts/
 │   ├── start-all.sh           # 一键启动 8 个服务
 │   ├── stop-all.sh            # 一键停止
-│   └── smoke-test.sh          # 22 项端到端断言
+│   └── smoke-test.sh          # 31 项端到端断言
 ├── docs/
 │   ├── deployment.md          # 部署手册（端口 / 环境变量 / 排查清单）
 │   └── interview-notes.md     # 架构一页纸（设计取舍与踩坑）
@@ -199,8 +200,8 @@ let-out-house/
 
 ```bash
 # 用 DDL 账号按序执行（脚本幂等，可重复跑）
-for f in sql/V1__*.sql sql/V2__*.sql sql/V3__*.sql sql/V4__*.sql \
-         sql/V5__*.sql sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql; do
+for f in sql/V1__*.sql sql/V2__*.sql sql/V3__*.sql sql/V4__*.sql sql/V5__*.sql \
+         sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql sql/V9__*.sql; do
   mysql -h <host> -u loh_migrate -p < "$f"
 done
 ```
@@ -249,7 +250,7 @@ cd fronted && pnpm install && pnpm dev    # → http://localhost:1420
 ### 4. 一键验证
 
 ```bash
-bash scripts/smoke-test.sh                    # 服务已启动，22 项断言
+bash scripts/smoke-test.sh                    # 服务已启动，31 项断言
 bash scripts/smoke-test.sh --with-services    # 自动起停全部服务
 bash scripts/smoke-test.sh --skip-llm         # 跳过真实 LLM 调用
 ```
@@ -351,6 +352,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 | Agent | `GET/POST/PUT/DELETE /api/agent/**` | Agent 配置 CRUD，含关联知识库 |
 | 会话 | `POST /api/conversation` · `GET /{id}/history` · `DELETE /{id}` | |
 | 对话 | `POST /api/conversation/{id}/stream` | **SSE**：`chunk` / `end`（含 citations、tokenUsage）/ `error` |
+| 知识库 | `POST/GET/PUT/DELETE /api/knowledge` · `/list` | 知识库 CRUD（编码唯一、有文档不可删） |
 | 文档 | `POST/GET/DELETE /api/knowledge/{kbId}/documents` | 上传（异步）/ 列表 / 删除 |
 | 计费 | `GET /api/billing/summary` · `/detail` | 用量汇总与明细 |
 | 运维 | `POST /api/task/reconcile` | 手动触发计费对账补偿 |
@@ -367,7 +369,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ## 测试与验证
 
-`scripts/smoke-test.sh` 覆盖 11 个阶段、22 项断言：
+`scripts/smoke-test.sh` 覆盖 12 个阶段、31 项断言：
 
 | 阶段 | 断言要点 |
 |---|---|
@@ -377,6 +379,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 | 上传 | `parseStatus=0` 且耗时 < 3s |
 | 消费 | `parse_status` 变 2、`chunk_count > 0` |
 | 检索 | 新文档被命中（按文件名断言） |
+| 知识库 CRUD | 创建 / 编码查重 / 非法编码 / 有文档拒删 / 清空后可删 / 通配符转义 |
 | 对话 | `end` 事件含 `fullContent` / `citations` / `tokenUsage` |
 | 计费 | `token_usage_log` 有对应 `message_id` |
 | 对账 | 补偿任务返回 0（无缺口） |
@@ -385,7 +388,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```
 ================ 结果 ================
-  通过 22 / 失败 0
+  通过 31 / 失败 0
   全部通过 ✅
 ```
 
@@ -430,7 +433,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```bash
 mvn -o clean package -DskipTests          # 编译通过
-bash scripts/smoke-test.sh                # 22 项断言全绿
+bash scripts/smoke-test.sh                # 31 项断言全绿
 ```
 
 接口变更请同步更新 `contracts/frontend-api.md`（契约是唯一事实源）。

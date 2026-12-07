@@ -65,6 +65,12 @@ cleanup() {
   if [ "$WITH_SERVICES" = "1" ]; then
     for port in 8080 8081 8082 8083 8084 8085 8001 8002; do kill_port "$port"; done
   fi
+  # 删除本次测试建的知识库（先文档后库，直接走 SQL 兜底）
+  if [ -n "${KB_ID:-}" ]; then
+    $MYSQL "delete from document_chunk where document_id in (select id from document where kb_id=$KB_ID)" >/dev/null 2>&1
+    $MYSQL "delete from document where kb_id=$KB_ID" >/dev/null 2>&1
+    $MYSQL "delete from knowledge_base where id=$KB_ID" >/dev/null 2>&1
+  fi
   # 删除本次测试上传的文档
   if [ -n "${TEST_DOC_ID:-}" ]; then
     $MYSQL "delete from document_chunk where document_id=$TEST_DOC_ID" >/dev/null 2>&1
@@ -172,8 +178,50 @@ HIT_NAMES=$(echo "$HITS" | jq_py "','.join(c['documentName'] for c in d['data'][
 if echo "$HIT_NAMES" | grep -q "smoke_${STAMP}.md"; then ok "新文档被检索命中"; else bad "检索未命中新文档（命中：$HIT_NAMES）"; fi
 
 # =====================================================================
+info "6. 知识库 CRUD"
+# =====================================================================
+KB_CODE="smoke_kb_$(date +%m%d%H%M%S)"
+KB_ID=$(CURL -X POST "$GW/api/knowledge" -H "Content-Type: application/json" "${AUTH[@]}" \
+  -d "{\"kbCode\":\"$KB_CODE\",\"kbName\":\"冒烟知识库 $STAMP\"}" | jq_py "d['data']")
+if [ -n "${KB_ID:-}" ]; then ok "创建知识库 id=$KB_ID code=$KB_CODE"; else bad "创建知识库失败"; fi
+
+COLL=$(CURL "$GW/api/knowledge/$KB_ID" "${AUTH[@]}" | jq_py "d['data']['collectionName']")
+check "${COLL:-}" "kb_1_${KB_CODE}" "collectionName 按规则生成"
+
+DUP=$(CURL -X POST "$GW/api/knowledge" -H "Content-Type: application/json" "${AUTH[@]}" \
+  -d "{\"kbCode\":\"$KB_CODE\",\"kbName\":\"重复\"}" | jq_py "d['code']")
+check "${DUP:-}" "400" "重复编码被拒（400）"
+
+BAD=$(CURL -X POST "$GW/api/knowledge" -H "Content-Type: application/json" "${AUTH[@]}" \
+  -d '{"kbCode":"BadCode","kbName":"大写"}' | jq_py "d['code']")
+check "${BAD:-}" "400" "非法编码被拒（400）"
+
+KB_DOC_ID=$(CURL -X POST "$GW/api/knowledge/$KB_ID/documents" "${AUTH[@]}" -F "file=@$TEST_FILE" \
+  | jq_py "d['data']['id']")
+for i in $(seq 1 30); do
+  KST=$($MYSQL "select parse_status from document where id=${KB_DOC_ID:-0};" 2>/dev/null | tr -d ' \r')
+  [ "$KST" = "2" ] && break
+  sleep 1
+done
+check "${KST:-}" "2" "新知识库文档解析完成"
+
+DEL_GUARD=$(CURL -X DELETE "$GW/api/knowledge/$KB_ID" "${AUTH[@]}" | jq_py "d['code']")
+check "${DEL_GUARD:-}" "400" "有文档时拒绝删库（400）"
+
+CURL -X DELETE "$GW/api/knowledge/$KB_ID/documents/$KB_DOC_ID" "${AUTH[@]}" > /dev/null
+DEL_OK=$(CURL -X DELETE "$GW/api/knowledge/$KB_ID" "${AUTH[@]}" | jq_py "d['code']")
+check "${DEL_OK:-}" "0" "清空后可删库"
+KB_ID=""
+
+LOST=$(CURL "$GW/api/knowledge/list?keyword=$KB_CODE" "${AUTH[@]}" | jq_py "len(d['data']['list'])")
+check "${LOST:-}" "0" "删除后列表不再返回"
+
+WILD=$(CURL "$GW/api/knowledge/list?keyword=%25" "${AUTH[@]}" | jq_py "len(d['data']['list'])")
+check "${WILD:-x}" "0" "LIKE 通配符已转义（keyword=% 不匹配全表）"
+
+# =====================================================================
 if [ "$SKIP_LLM" = "0" ]; then
-info "6. 会话流式回答（真实 LLM）"
+info "7. 会话流式回答（真实 LLM）"
 # =====================================================================
   CONV=$(CURL -X POST "$GW/api/conversation" -H "Content-Type: application/json" "${AUTH[@]}" \
     -d '{"agentId":1,"title":"smoke 测试"}' | jq_py "d['data']")
@@ -193,22 +241,22 @@ info "6. 会话流式回答（真实 LLM）"
     bad "未收到 end 事件"; head -3 /tmp/smk_sse.txt
   fi
 
-info "7. 计费流水"
+info "8. 计费流水"
 # =====================================================================
   MSG_ID=$($MYSQL "select max(id) from message where conversation_id=$CONV and role='assistant';" 2>/dev/null | tr -d ' \r')
   sleep 1
   LOG_N=$($MYSQL "select count(*) from token_usage_log where message_id=${MSG_ID:-0};" 2>/dev/null | tr -d ' \r')
   check "${LOG_N:-0}" "1" "计费流水已落库（messageId=${MSG_ID:-?}）"
 
-  info "8. 对账补偿"
+  info "9. 对账补偿"
   RECON=$(CURL -X POST "http://127.0.0.1:8084/api/task/reconcile?days=7&limit=500" -H "X-Tenant-Id: 1" | jq_py "d['data']")
   check "${RECON:-fail}" "0" "对账无缺口（返回 0）"
 else
-  info "6-8. 已跳过 LLM / 计费 / 对账（--skip-llm）"
+  info "7-9. 已跳过 LLM / 计费 / 对账（--skip-llm）"
 fi
 
 # =====================================================================
-info "9. 删除文档"
+info "10. 删除文档"
 # =====================================================================
 DEL=$(CURL -X DELETE "$GW/api/knowledge/1/documents/$TEST_DOC_ID" "${AUTH[@]}" | jq_py "d['code']")
 check "${DEL:-fail}" "0" "删除接口返回成功"
@@ -216,7 +264,7 @@ LEFT=$($MYSQL "select count(*) from document_chunk where document_id=$TEST_DOC_I
 check "${LEFT:-x}" "0" "分片已清空"
 TEST_DOC_ID=""   # 已删，cleanup 不用再删
 
-info "10. 数据一致性"
+info "11. 数据一致性"
 # =====================================================================
 DOCS=$($MYSQL "select count(*) from document where deleted=0;" 2>/dev/null | tr -d ' \r')
 DOC_COUNT=$($MYSQL "select doc_count from knowledge_base where id=1;" 2>/dev/null | tr -d ' \r')

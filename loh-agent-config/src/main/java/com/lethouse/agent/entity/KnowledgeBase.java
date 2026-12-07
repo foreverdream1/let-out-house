@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 @Data
 @TableName("knowledge_base")
 public class KnowledgeBase {
@@ -18,4 +20,5 @@ public class KnowledgeBase {
     private Integer docCount;
     private Integer status;
     private Long deleted;
+    private LocalDateTime createdAt;
 }

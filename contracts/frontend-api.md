@@ -1,4 +1,4 @@
-# 前端接口文档（登录 / Agent 配置 / 会话 / 流式对话 / 知识库文档 / 计费账单）
+# 前端接口文档（登录 / Agent 配置 / 会话 / 流式对话 / 知识库文档 / 知识库管理 / 计费账单）
 
 > 适用版本：Java 控制面 v1（网关 8080）
 > 后端已完成：登录、用户信息、Agent 配置 CRUD、会话 CRUD、SSE 流式对话（含 RAG 引用来源）、知识库文档上传/列表/删除
@@ -736,3 +736,66 @@ else if (data.parseStatus === 3) toast(`解析失败：${data.failReason}`, 'err
 - 金额精度 6 位小数，展示时按需 `toFixed(4)`，别四舍五入成"0"；
 - 单位是**元**，不是分；
 - 明细里 `modelName` 可能出现未配价模型（如历史 `qwen-max`），其 `totalCost` 为 0，属正常降级行为。
+
+---
+
+## 十、知识库管理（已实现）
+
+> 服务：`loh-agent-config`（8082），网关路径 `/api/knowledge`。
+> 需要 `Authorization: Bearer <token>`；租户由网关从 token 解出并覆盖 `X-Tenant-Id`。
+
+### 10.1 创建知识库
+
+**POST `/api/knowledge`**
+
+```json
+{ "kbCode": "contract_kb", "kbName": "合同知识库", "description": "劳动合同与采购合同", "status": 1 }
+```
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| `kbCode` | ✅ | `^[a-z][a-z0-9_]{1,63}$`，同租户内唯一，创建后**不可修改** |
+| `kbName` | ✅ | ≤128 字 |
+| `description` | ❌ | ≤512 字 |
+| `embeddingModel` | ❌ | 默认 `BAAI/bge-m3`，需与 rag-service 一致 |
+| `status` | ❌ | 默认 1（启用） |
+
+响应 `data` 为新知识库 id（数字）。编码重复 → `{"code":400,"msg":"知识库编码已存在：xxx"}`。
+
+### 10.2 知识库列表
+
+**GET `/api/knowledge/list?pageNum=1&pageSize=10&keyword=xxx`**
+
+`keyword` 模糊匹配 `kbName` / `kbCode`；`pageSize` 上限 100；按 id 倒序。
+
+```json
+{
+  "code": 0, "msg": "success",
+  "data": {
+    "list": [{
+      "id": 1, "kbCode": "demo", "kbName": "示例知识库",
+      "description": null, "embeddingModel": "BAAI/bge-m3",
+      "collectionName": "kb_1_demo", "docCount": 6, "status": 1,
+      "createdAt": "2026-10-22T10:00:00.000"
+    }],
+    "total": 1, "pageNum": 1, "pageSize": 10
+  },
+  "traceId": "..."
+}
+```
+
+### 10.3 详情 / 修改 / 删除
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/knowledge/{kbId}` | 详情，不存在 → `code=404` |
+| `PUT /api/knowledge/{kbId}` | 只改 `kbName` / `description` / `status`；`kbCode`、`collectionName` **传了也被忽略** |
+| `DELETE /api/knowledge/{kbId}` | 逻辑删除；若 `docCount > 0` → `{"code":400,"msg":"该知识库下还有 N 个文档，请先删除文档"}` |
+
+**删除语义**：不做级联。必须先删完文档才能删知识库，避免"向量还在但元数据没了"的脏数据。删除后 `kbCode` 可以被重新创建（会复用同一个 Milvus 集合名）。
+
+### 10.4 前端页面建议
+
+- 知识库列表 → 点进去看该库下的文档（用 §8.2 的文档列表接口）；
+- `docCount > 0` 时删除按钮置灰，tooltip 提示「请先删除该库下的文档」；
+- `kbCode` 输入框加格式提示（小写字母开头，可含数字下划线），前端做一次校验减少 400。

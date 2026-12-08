@@ -10,8 +10,10 @@ import com.lethouse.agent.mapper.DocumentMapper;
 import com.lethouse.agent.mapper.KnowledgeBaseMapper;
 import com.lethouse.agent.service.DocumentService;
 import com.lethouse.agent.service.RagTaskPublisher;
+import com.lethouse.agent.util.FileTypeValidator;
 import com.lethouse.common.context.TenantContext;
 import com.lethouse.common.exception.BusinessException;
+import com.lethouse.common.quota.QuotaGuard;
 import com.lethouse.common.result.PageResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -38,7 +41,6 @@ import java.util.UUID;
 public class DocumentServiceImpl implements DocumentService {
 
     /** 与 spring.servlet.multipart.max-file-size 保持一致 */
-    private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
     private static final Set<String> ALLOWED_TYPES = Set.of("pdf", "docx", "md", "txt");
 
     /** parse_status：0待解析 1解析中 2完成 3失败 */
@@ -50,6 +52,7 @@ public class DocumentServiceImpl implements DocumentService {
     private final RestClient ragRestClient;
     private final RagTaskPublisher ragTaskPublisher;
 
+    private final QuotaGuard quotaGuard;
     /** 文件落盘根目录（Java 与 rag-service 需同机共享） */
     @Value("${loh.rag.storage-dir}")
     private String storageDir;
@@ -63,6 +66,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public DocumentResponse upload(Long kbId, MultipartFile file) {
+        quotaGuard.assertUploadAllowed(TenantContext.getTenantId(), file.getSize());
         // ① 校验知识库归属（租户拦截器自动带 tenant_id）
         KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
         if (kb == null || !Integer.valueOf(1).equals(kb.getStatus())) {
@@ -77,9 +81,6 @@ public class DocumentServiceImpl implements DocumentService {
         if (file.getSize() <= 0) {
             throw new BusinessException(400, "请上传一个非空文件");
         }
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new BusinessException(400, "文件不能超过 20MB");
-        }
         int dot = originalName.lastIndexOf('.');
         if (dot < 0) {
             throw new BusinessException(400, "文件缺少扩展名");
@@ -88,6 +89,15 @@ public class DocumentServiceImpl implements DocumentService {
         if (!ALLOWED_TYPES.contains(ext)) {
             throw new BusinessException(400, "仅支持 pdf / docx / md / txt 格式");
         }
+
+        // ②-2 内容校验：读一次字节，既用于魔数校验，也用于落盘（避免二次读取与 TOCTOU）
+        byte[] content;
+        try {
+            content=file.getBytes();
+        }catch (IOException e){
+            throw new BusinessException(500,"读取上传文件失败");
+        }
+        FileTypeValidator.assertContentMatches(ext,content);
 
         Long tenantId = TenantContext.getTenantId();
 
@@ -104,9 +114,7 @@ public class DocumentServiceImpl implements DocumentService {
         String storageKey = tenantId + "/" + kbId + "/" + fileName;
         try {
             Files.createDirectories(target.getParent());
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.copy(new ByteArrayInputStream(content), target, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             log.error("文件保存失败：kbId={}, name={}", kbId, originalName, e);
             throw new BusinessException(500, "文件保存失败");
@@ -137,6 +145,9 @@ public class DocumentServiceImpl implements DocumentService {
                     .set(Document::getParseStatus, 0)
                     .set(Document::getFailReason, null));
         }
+
+        // 上传成功后计数（异步/同步两条路径共用，放在分支之前，避免被提前 return 跳过）
+        quotaGuard.addUpload(TenantContext.getTenantId());
 
         // ⑥-a 异步模式：投递消息后立即返回，解析由 rag-service 消费者完成
         if (asyncEnabled) {

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lethouse.common.context.TenantContext;
 import com.lethouse.common.exception.BusinessException;
+import com.lethouse.common.quota.QuotaGuard;
 import org.springframework.web.client.RestClient;
 import com.lethouse.conversation.dto.ChatStreamRequest;
 import com.lethouse.conversation.entity.AgentKbRel;
@@ -58,6 +59,8 @@ public class ChatStreamServiceImpl implements ChatStreamService {
     private final AgentRefMapper agentRefMapper;
     private final AgentKbRelMapper agentKbRelMapper;
 
+    private final QuotaGuard quotaGuard;
+
     @Value("${loh.agent-runtime.base-url}")
     private String baseUrl;
 
@@ -95,6 +98,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         //先调上游，拿到成功响应
         HttpResponse<InputStream> upstream;
         try {
+            quotaGuard.assertTokenQuota(TenantContext.getTenantId());
             upstream=agentRuntimeClient.send(buildRequest(conversation,request,agent,recent,kbIds),HttpResponse.BodyHandlers.ofInputStream());
         }catch (IOException e){
             Thread.currentThread().interrupt();
@@ -214,7 +218,8 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                 messageMapper.insert(message);
                 // 计费上报（旁路能力，内部自行吞异常，不影响对话）
                 reportUsage(message, agent, conversationId);
-
+                // 配额计数（与计费同源，都用 tokenUsage）
+                quotaGuard.addTokens(TenantContext.getTenantId(),(tokenIn==null?0:tokenIn)+(tokenOut==null?0:tokenOut));
             }
             conversationMapper.update(null, new LambdaUpdateWrapper<Conversation>()
                     .eq(Conversation::getId, conversationId)

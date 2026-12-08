@@ -14,4 +14,9 @@ public interface TokenUsageLogMapper extends BaseMapper<TokenUsageLog> {
             "FROM token_usage_log WHERE tenant_id = #{tenantId} " +
             "AND created_at >= #{from} AND created_at < #{to}")
     UsageSummaryResponse summarize(@Param("tenantId")Long tenantId,@Param("from") String from,@Param("to")String to);
+
+    @Select("SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM token_usage_log " +
+            "WHERE tenant_id = #{tenantId} AND created_at >= CURDATE()")
+    Long sumTokensToday(@Param("tenantId") Long tenantId);
+
 }

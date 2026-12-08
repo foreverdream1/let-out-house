@@ -4,6 +4,7 @@ import com.lethouse.billing.dto.UsageReportRequest;
 import com.lethouse.billing.dto.UsageSummaryResponse;
 import com.lethouse.billing.entity.TokenUsageLog;
 import com.lethouse.billing.service.BillingService;
+import com.lethouse.common.dto.QuotaVO;
 import com.lethouse.common.result.PageResult;
 import com.lethouse.common.result.R;
 import jakarta.validation.Valid;
@@ -35,5 +36,10 @@ public class BillingController {
                                                @RequestParam(defaultValue = "10") int pageSize,
                                                @RequestHeader("X-Tenant-Id") Long tenantId){
         return R.ok(billingService.detail(tenantId, pageNum, pageSize));
+    }
+
+    @GetMapping("/quota")
+    public R<QuotaVO> quota(@RequestHeader("X-Tenant-Id") Long tenantId){
+        return R.ok(billingService.quota(tenantId));
     }
 }

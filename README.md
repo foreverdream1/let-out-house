@@ -46,7 +46,7 @@
 | 文档入库 | 同步解析，大文件超时 | 异步队列（Redis Stream），上传 **0.15s** 返回，失败自动重试 + 死信 |
 | 用量成本 | 不统计 | 按模型单价计费，幂等上报、故障降级、定时对账补偿 |
 | 多租户 | 无 | 三层隔离（网关覆盖 Header → ThreadLocal → MyBatis 拦截器） |
-| 验证方式 | 手工点页面 | `smoke-test.sh` 31 项端到端断言，一条命令全绿 |
+| 验证方式 | 手工点页面 | `smoke-test.sh` 33 项端到端断言，一条命令全绿 |
 
 ---
 
@@ -79,6 +79,13 @@
 - **幂等**：`uk(tenant_id, message_id)` + 前置查询双保险，重复上报只记一条
 - **降级**：计费服务不可用只记 WARN，不影响对话主链路
 - **对账**：定时任务扫描 `message` 表缺口并补录（`INSERT ... SELECT` 自身也幂等）
+
+### 配额与限流
+
+- 按租户配置「每日 token 上限 / 每小时与每日上传次数 / 单文件大小」
+- 用量用 Redis 计数（O(1)），配置存数据库（可审计、可运营）
+- 超额返回 `429`：对话在 SSE 前置拦截，上传在服务入口拦截
+- 每 5 分钟用 `token_usage_log` 真值纠偏一次（Redis 计数只是缓存，明细才是事实）
 
 ### 平台能力
 
@@ -132,7 +139,7 @@ flowchart TD
 | 微服务 | Spring Boot 3.2.12 · Spring Cloud 2023.0.3 · Spring Cloud Alibaba 2023.0.3.2 | 版本矩阵锁定，禁止单独升级 |
 | 网关 | Spring Cloud Gateway | JWT 校验、租户注入、路由 |
 | 持久层 | MyBatis-Plus 3.5.7 · MySQL 8.0 | 逻辑删除 `deleted=id` 规避唯一键冲突 |
-| 缓存 / 队列 | Redis（Stream） | 解析任务队列 + 分布式锁 |
+| 缓存 / 队列 | Redis（Stream + String） | 解析任务队列、分布式锁、配额计数 |
 | 向量库 | Milvus 3.0（pymilvus 3.0.2） | 集合按知识库隔离，COSINE 相似度 |
 | 执行面 | FastAPI · pymilvus · httpx · pypdf · python-docx | 全异步 I/O |
 | Embedding | 硅基流动 `BAAI/bge-m3`（1024 维） | 分批 + 429 重试 |
@@ -158,11 +165,12 @@ let-out-house/
 │   ├── V6__embedding_model_bge_m3.sql
 │   ├── V7__message_citations.sql
 │   ├── V8__billing.sql
-│   └── V9__kb_collection_uk.sql
+│   ├── V9__kb_collection_uk.sql
+│   └── V10__tenant_quota.sql
 ├── scripts/
 │   ├── start-all.sh           # 一键启动 8 个服务
 │   ├── stop-all.sh            # 一键停止
-│   └── smoke-test.sh          # 31 项端到端断言
+│   └── smoke-test.sh          # 33 项端到端断言
 ├── docs/
 │   ├── deployment.md          # 部署手册（端口 / 环境变量 / 排查清单）
 │   └── interview-notes.md     # 架构一页纸（设计取舍与踩坑）
@@ -201,7 +209,7 @@ let-out-house/
 ```bash
 # 用 DDL 账号按序执行（脚本幂等，可重复跑）
 for f in sql/V1__*.sql sql/V2__*.sql sql/V3__*.sql sql/V4__*.sql sql/V5__*.sql \
-         sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql sql/V9__*.sql; do
+         sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql sql/V9__*.sql sql/V10__*.sql; do
   mysql -h <host> -u loh_migrate -p < "$f"
 done
 ```
@@ -250,7 +258,7 @@ cd fronted && pnpm install && pnpm dev    # → http://localhost:1420
 ### 4. 一键验证
 
 ```bash
-bash scripts/smoke-test.sh                    # 服务已启动，31 项断言
+bash scripts/smoke-test.sh                    # 服务已启动，33 项断言
 bash scripts/smoke-test.sh --with-services    # 自动起停全部服务
 bash scripts/smoke-test.sh --skip-llm         # 跳过真实 LLM 调用
 ```
@@ -324,7 +332,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ## 数据模型
 
-15 张表，按域划分：
+16 张表，按域划分：
 
 | 域 | 表 |
 |---|---|
@@ -333,6 +341,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 | 文档与分片 | `document` `document_chunk` |
 | 会话 | `conversation` `message` |
 | 计费 | `model_price` `token_usage_log` |
+| 配额 | `tenant_quota`（每日 token / 每小时与每日上传次数 / 单文件大小） |
 
 关键约定：
 
@@ -355,6 +364,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 | 知识库 | `POST/GET/PUT/DELETE /api/knowledge` · `/list` | 知识库 CRUD（编码唯一、有文档不可删） |
 | 文档 | `POST/GET/DELETE /api/knowledge/{kbId}/documents` | 上传（异步）/ 列表 / 删除 |
 | 计费 | `GET /api/billing/summary` · `/detail` | 用量汇总与明细 |
+| 配额 | `GET /api/billing/quota` | 当前配额与剩余额度（超额返回 429） |
 | 运维 | `POST /api/task/reconcile` | 手动触发计费对账补偿 |
 
 统一响应体：
@@ -369,7 +379,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ## 测试与验证
 
-`scripts/smoke-test.sh` 覆盖 12 个阶段、31 项断言：
+`scripts/smoke-test.sh` 覆盖 12 个阶段、33 项断言：
 
 | 阶段 | 断言要点 |
 |---|---|
@@ -388,7 +398,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```
 ================ 结果 ================
-  通过 31 / 失败 0
+  通过 33 / 失败 0
   全部通过 ✅
 ```
 
@@ -402,6 +412,8 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 - [x] 文档上传解析入库
 - [x] 上传异步化（Redis Stream）
 - [x] Token 计费与对账补偿
+- [x] 知识库 CRUD
+- [x] 租户配额与限流（token / 上传）
 - [ ] 混合检索（向量 + BM25 融合），提升专有名词命中率
 - [ ] 引用校验：校验回答中的 `[n]` 是否存在于 citations，做幻觉检测
 - [ ] 文档解析进度实时推送（SSE / WebSocket）
@@ -433,7 +445,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```bash
 mvn -o clean package -DskipTests          # 编译通过
-bash scripts/smoke-test.sh                # 31 项断言全绿
+bash scripts/smoke-test.sh                # 33 项断言全绿
 ```
 
 接口变更请同步更新 `contracts/frontend-api.md`（契约是唯一事实源）。

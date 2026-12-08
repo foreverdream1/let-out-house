@@ -269,6 +269,12 @@ info "11. 数据一致性"
 DOCS=$($MYSQL "select count(*) from document where deleted=0;" 2>/dev/null | tr -d ' \r')
 DOC_COUNT=$($MYSQL "select doc_count from knowledge_base where id=1;" 2>/dev/null | tr -d ' \r')
 check "${DOC_COUNT:-x}" "${DOCS:-y}" "kb.doc_count 与真实文档数一致（$DOC_COUNT）"
+QCODE=$(CURL "$GW/api/billing/quota" "${AUTH[@]}" | jq_py "d['code']")
+check "${QCODE:-fail}" "0" "配额接口可用"
+
+QUSED=$(CURL "$GW/api/billing/quota" "${AUTH[@]}" | jq_py "(d['data']['usedTokens'] is not None)")
+check "${QUSED:-}" "True" "配额返回 usedTokens 字段"
+
 GAP=$($MYSQL "select count(*) from message m left join token_usage_log u on u.tenant_id=m.tenant_id and u.message_id=m.id
   where m.role='assistant' and m.msg_status=1 and (m.token_input>0 or m.token_output>0) and u.id is null;" 2>/dev/null | tr -d ' \r')
 check "${GAP:-x}" "0" "计费流水无缺口"

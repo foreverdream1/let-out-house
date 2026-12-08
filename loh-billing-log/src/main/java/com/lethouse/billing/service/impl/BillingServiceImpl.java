@@ -9,6 +9,9 @@ import com.lethouse.billing.entity.TokenUsageLog;
 import com.lethouse.billing.mapper.ModelPriceMapper;
 import com.lethouse.billing.mapper.TokenUsageLogMapper;
 import com.lethouse.billing.service.BillingService;
+import com.lethouse.common.dto.QuotaVO;
+import com.lethouse.common.quota.TenantQuota;
+import com.lethouse.common.quota.TenantQuotaMapper;
 import com.lethouse.common.result.PageResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -26,6 +31,7 @@ public class BillingServiceImpl implements BillingService {
     private final ModelPriceMapper modelPriceMapper;
     private final TokenUsageLogMapper tokenUsageLogMapper;
 
+    private final TenantQuotaMapper tenantQuotaMapper;
 
     @Override
     public void report(UsageReportRequest req, Long tenantId) {
@@ -96,5 +102,23 @@ public class BillingServiceImpl implements BillingService {
                         .eq(TokenUsageLog::getTenantId, tenantId)
                         .orderByDesc(TokenUsageLog::getId));
         return PageResult.of(result);
+    }
+
+    @Override
+    public QuotaVO quota(Long tenantId) {
+
+        TenantQuota cfg = tenantQuotaMapper.selectByTenant(tenantId);
+        long used = Optional.ofNullable(tokenUsageLogMapper.sumTokensToday(tenantId)).orElse(0L);
+        long quota = (cfg == null || cfg.getDailyTokenQuota() == null) ? 0 : cfg.getDailyTokenQuota();
+
+        QuotaVO vo = new QuotaVO();
+        vo.setDailyTokenQuota(quota);
+        vo.setUsedTokens(used);
+        vo.setRemainTokens(quota <= 0 ? -1 : Math.max(0, quota - used));
+        vo.setResetAt(LocalDate.now().plusDays(1).atStartOfDay());
+        vo.setHourlyUploadLimit(cfg == null ? 0 : cfg.getHourlyUploadLimit());
+        vo.setDailyUploadLimit(cfg == null ? 0 : cfg.getDailyUploadLimit());
+        vo.setSingleFileMaxMb(cfg == null ? 20 : cfg.getSingleFileMaxMb());
+        return vo;
     }
 }

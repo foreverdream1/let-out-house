@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @SpringBootApplication(scanBasePackages = {"com.lethouse.task", "com.lethouse.common"})
 @EnableScheduling
-@MapperScan("com.lethouse.task.mapper")
+@MapperScan({"com.lethouse.task.mapper", "com.lethouse.common.quota"})
 public class TaskSchedulerApplication {
 
     public static void main(String[] args) {

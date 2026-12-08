@@ -1,4 +1,4 @@
-# 前端接口文档（登录 / Agent 配置 / 会话 / 流式对话 / 知识库文档 / 知识库管理 / 计费账单）
+# 前端接口文档（登录 / Agent 配置 / 会话 / 流式对话 / 知识库文档 / 知识库管理 / 计费账单 / 配额）
 
 > 适用版本：Java 控制面 v1（网关 8080）
 > 后端已完成：登录、用户信息、Agent 配置 CRUD、会话 CRUD、SSE 流式对话（含 RAG 引用来源）、知识库文档上传/列表/删除
@@ -593,7 +593,15 @@ const resp = await axios.post(`/api/knowledge/${kbId}/documents`, fd, {
 })
 ```
 
-限制：扩展名只允许 `pdf / docx / md / txt`；单文件 ≤ 20MB；空文件拒绝。
+限制：扩展名只允许 `pdf / docx / md / txt`；单文件大小与每小时/每日次数由租户配额控制（见第十一节）；空文件拒绝。
+
+**服务端会校验文件真实内容（魔数）**，扩展名与内容不符会被拒绝：
+
+| 情况 | 返回 |
+|---|---|
+| `.pdf` 但内容不是 `%PDF-` 开头 | `400 文件内容不是有效的 PDF（与扩展名不符）` |
+| `.docx` 但不是合法 Office 包（缺 `word/document.xml`） | `400 文件不是标准 DOCX 文档` |
+| `.md` / `.txt` 但含 NUL 或非 UTF-8 | `400 文件内容不是纯文本` / `400 文本文件不是合法的 UTF-8 编码` |
 
 响应：
 
@@ -799,3 +807,54 @@ else if (data.parseStatus === 3) toast(`解析失败：${data.failReason}`, 'err
 - 知识库列表 → 点进去看该库下的文档（用 §8.2 的文档列表接口）；
 - `docCount > 0` 时删除按钮置灰，tooltip 提示「请先删除该库下的文档」；
 - `kbCode` 输入框加格式提示（小写字母开头，可含数字下划线），前端做一次校验减少 400。
+
+---
+
+## 十一、配额与限流（已实现）
+
+### 11.1 查询当前配额
+
+**GET `/api/billing/quota`**
+
+需要 `Authorization: Bearer <token>`；租户由网关注入。
+
+```json
+{
+  "code": 0, "msg": "success",
+  "data": {
+    "dailyTokenQuota": 200000,
+    "usedTokens": 634,
+    "remainTokens": 199366,
+    "resetAt": "2026-12-08T00:00:00",
+    "hourlyUploadLimit": 20,
+    "dailyUploadLimit": 100,
+    "singleFileMaxMb": 20
+  },
+  "traceId": "..."
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `dailyTokenQuota` | 每日 token 上限，**0 表示不限** |
+| `usedTokens` | 今日已用（input + output，按 `token_usage_log` 实时聚合） |
+| `remainTokens` | 剩余额度，**-1 表示不限** |
+| `resetAt` | 配额重置时间（次日 00:00） |
+| `hourlyUploadLimit` / `dailyUploadLimit` | 上传次数上限，0 = 不限 |
+| `singleFileMaxMb` | 单文件大小上限 |
+
+### 11.2 超额时的行为（重要）
+
+| 场景 | 返回 |
+|---|---|
+| 对话超配额 | **SSE 接口返回 JSON**：`{"code":429,"msg":"今日对话额度已用尽（已使用 634 / 上限 1）,明日 00:00 重置"}`，`Content-Type` 不是 `text/event-stream` |
+| 上传超次数 | `{"code":429,"msg":"本小时上传已达上限（20 个），请稍后重试"}` |
+| 单文件超大小 | `{"code":400,"msg":"文件不能超过 20MB"}` |
+
+**前端处理**：`chat.ts` 现有的「非 `text/event-stream` 就当 JSON 错误」逻辑已经覆盖 429，无需改动；收到 429 时建议提示额度用尽并展示 `resetAt`。
+
+### 11.3 前端展示建议
+
+- 侧边栏或账单页展示进度条：`usedTokens / dailyTokenQuota`；
+- `dailyTokenQuota = 0` 或 `remainTokens = -1` 时显示「不限」，不要画进度条；
+- 对话返回 429 后，引导用户「明日 00:00 重置」或联系管理员提额。

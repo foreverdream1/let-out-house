@@ -79,12 +79,12 @@ java -jar loh-gateway/target/loh-gateway-1.0.0-SNAPSHOT.jar
 ### 一键验证（推荐每次改动后跑）
 
 ```bash
-bash scripts/smoke-test.sh --with-services   # 自动起 8 个服务 + 跑 31 项端到端断言 + 关服务
+bash scripts/smoke-test.sh --with-services   # 自动起 8 个服务 + 跑 33 项端到端断言 + 关服务
 bash scripts/smoke-test.sh                   # 服务已在跑，只跑用例
 bash scripts/smoke-test.sh --skip-llm        # 不调真实 LLM（省额度/无网）
 ```
 
-全绿输出 `通过 31 / 失败 0`，退出码 0；任一失败退出码 1 并列出失败用例。
+全绿输出 `通过 33 / 失败 0`，退出码 0；任一失败退出码 1 并列出失败用例。
 
 ---
 
@@ -130,7 +130,7 @@ LOH_RAG_SERVICE_BASE_URL=http://127.0.0.1:8002
 
 ## 四、数据库初始化
 
-按序执行 `sql/V1 ~ V9`，执行账号用 `loh_migrate`（DDL 专用）：
+按序执行 `sql/V1 ~ V10`，执行账号用 `loh_migrate`（DDL 专用）：
 
 | 脚本 | 内容 |
 |---|---|
@@ -143,6 +143,7 @@ LOH_RAG_SERVICE_BASE_URL=http://127.0.0.1:8002
 | `V7__message_citations.sql` | `message.citations JSON` |
 | `V8__billing.sql` | `model_price`、`token_usage_log` + 单价初始化 |
 | `V9__kb_collection_uk.sql` | `knowledge_base` 集合名唯一键纳入 `deleted`（支持软删后同编码重建） |
+| `V10__tenant_quota.sql` | `tenant_quota` 租户配额（token / 上传次数 / 单文件大小）+ 默认行 |
 
 三个账号分工（已在 V1 建立）：
 

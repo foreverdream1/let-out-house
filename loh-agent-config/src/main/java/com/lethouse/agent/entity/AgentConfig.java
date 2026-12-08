@@ -17,6 +17,10 @@ public class AgentConfig {
     private String description;
     private String systemPrompt;
     private String modelName;
+    /** 自定义 LLM Base URL，空=用全局 */
+    private String baseUrl;
+    /** AES-GCM 密文，空=用全局 */
+    private String apiKey;
     private Integer ragEnable;
     private Integer maxToken;
     private Integer topK;

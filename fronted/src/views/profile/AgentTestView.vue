@@ -183,6 +183,7 @@
               <CitationList
                 v-if="m.role === 'assistant' && !m.streaming"
                 :citations="m.citations ?? null"
+                :warning="m.citationWarning ?? null"
                 class="max-w-full"
               />
             </div>
@@ -313,6 +314,8 @@ interface Msg {
    * [...]          = 命中
    */
   citations?: Citation[] | null;
+  /** 引用校验提示，非空时在引用区上方显示"存疑" */
+  citationWarning?: string | null;
 }
 
 const router = useRouter();
@@ -464,6 +467,7 @@ const toMsg = (m: MessageResponse): Msg => ({
   role: m.role === "user" ? "user" : "assistant",
   text: m.content,
   citations: m.citations ?? null,
+  citationWarning: m.citationWarning ?? null,
 });
 
 const openConversation = async (c: ConversationResponse) => {
@@ -650,6 +654,7 @@ const send = async () => {
           if (ev.fullContent && !target.text) target.text = ev.fullContent;
           // [] 是有意义的（检索未命中），只有 undefined 才归一成 null
           target.citations = ev.citations ?? null;
+          target.citationWarning = ev.citationWarning ?? null;
         } else if (ev.type === "error") {
           lastError.value = { message: ev.content, traceId: ev.traceId };
         }

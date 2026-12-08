@@ -10,6 +10,7 @@ from app.clients.llm import stream_chat
 from app.clients.rag import retrieve
 from app.schemas import ChatRequest
 from app.config import settings
+from app.citation_checker import check_answer
 
 log=logging.getLogger(__name__)
 
@@ -40,9 +41,12 @@ async def _mock_stream(req:ChatRequest,trace_id:str,rag_note:str,chunks:list[dic
     for ch in reply:
         yield f"data: {json.dumps({'type':'chunk','content':ch,'traceId':trace_id}, ensure_ascii=False)}\n\n"
         await asyncio.sleep(0.02)
-    end_mock={'type':'end','fullContent':reply,
-              'tokenUsage':{'input':len(req.query),'output':len(reply)},
-              'citations':build_citations(chunks),'traceId':trace_id}
+    cites=build_citations(chunks=chunks)
+    end_mock = {'type': 'end', 'fullContent': reply,
+                'tokenUsage': {'input': len(req.query), 'output': len(reply)},
+                'citations': cites,
+                **check_answer(reply, cites),
+                'traceId': trace_id}
     yield f"data: {json.dumps(end_mock, ensure_ascii=False)}\n\n"
 
 async def _event_stream(req: ChatRequest, trace_id: str, tenant_id: str):
@@ -65,7 +69,8 @@ async def _event_stream(req: ChatRequest, trace_id: str, tenant_id: str):
     try:
         async for ev in stream_chat(build_messages(req, chunks),
                                     req.modelName or settings.llm_model,
-                                    req.temperature, req.maxToken):
+                                    req.temperature, req.maxToken,
+                                    base_url=req.llmBaseUrl, api_key=req.llmApiKey):
             if ev["type"] == "delta":
                 full.append(ev["content"])
                 payload = {"type": "chunk", "content": ev["content"], "traceId": trace_id}
@@ -77,6 +82,7 @@ async def _event_stream(req: ChatRequest, trace_id: str, tenant_id: str):
         yield f"data: {json.dumps({'type': 'error', 'content': '模型服务异常，请稍后重试', 'traceId': trace_id}, ensure_ascii=False)}\n\n"
         return
 
+    cites = build_citations(chunks=chunks)
     end_payload = {
         "type": "end",
         "fullContent": "".join(full),
@@ -84,7 +90,8 @@ async def _event_stream(req: ChatRequest, trace_id: str, tenant_id: str):
             "input": (usage or {}).get("prompt_tokens", 0),
             "output": (usage or {}).get("completion_tokens", 0),
         },
-        "citations":build_citations(chunks=chunks),
+        "citations": cites,
+        **check_answer("".join(full), cites),
         "traceId": trace_id,
     }
     yield f"data: {json.dumps(end_payload, ensure_ascii=False)}\n\n"

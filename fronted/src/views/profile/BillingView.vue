@@ -21,6 +21,35 @@
       <mdui-button-icon icon="refresh" title="刷新" :disabled="loading" class="shrink-0" @click="loadAll"></mdui-button-icon>
     </header>
 
+    <!-- 今日配额：与账单同源（都来自 token_usage_log），但配额是"是否还能用"，账单是"已经花了多少" -->
+    <section v-if="quota" class="m3-card p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-sm font-medium text-on-surface-variant">今日对话配额</h2>
+        <span class="text-xs text-on-surface-variant">{{ resetText }}</span>
+      </div>
+
+      <template v-if="quota.dailyTokenQuota > 0">
+        <div class="mt-3 flex flex-wrap items-end justify-between gap-2">
+          <span class="text-2xl font-semibold tabular-nums text-on-surface">
+            {{ quota.usedTokens.toLocaleString() }}
+            <span class="text-sm font-normal text-on-surface-variant">
+              / {{ quota.dailyTokenQuota.toLocaleString() }} token
+            </span>
+          </span>
+          <span class="text-sm tabular-nums" :class="remainTone">
+            {{ quota.remainTokens.toLocaleString() }} 剩余
+          </span>
+        </div>
+        <mdui-linear-progress class="mt-2" :value="usedPercent" :max="100"></mdui-linear-progress>
+      </template>
+      <p v-else class="mt-2 text-sm text-on-surface-variant">当前租户未设置每日上限（不限）</p>
+
+      <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-on-surface-variant">
+        <span>上传：每小时 {{ quota.hourlyUploadLimit || "不限" }} 个 / 每日 {{ quota.dailyUploadLimit || "不限" }} 个</span>
+        <span>单文件上限 {{ quota.singleFileMaxMb }} MB</span>
+      </div>
+    </section>
+
     <!-- 汇总 -->
     <section class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       <SpotlightCard
@@ -126,6 +155,7 @@ import { toast } from "../../composables/useToast";
 import {
   billingApi,
   formatBillingTime,
+  type QuotaInfo,
   type UsageDetail,
   type UsageSummary,
 } from "../../api/billing";
@@ -143,6 +173,28 @@ const ranges: { value: RangeKey; label: string }[] = [
 
 const range = ref<RangeKey>("7d");
 const summary = ref<UsageSummary | null>(null);
+const quota = ref<QuotaInfo | null>(null);
+
+const usedPercent = computed(() => {
+  const q = quota.value;
+  if (!q || q.dailyTokenQuota <= 0) return 0;
+  return Math.min(100, Math.round((q.usedTokens / q.dailyTokenQuota) * 100));
+});
+
+const remainTone = computed(() => {
+  const pct = usedPercent.value;
+  if (pct >= 90) return "text-error";
+  if (pct >= 70) return "text-on-surface";
+  return "text-on-surface-variant";
+});
+
+const resetText = computed(() => {
+  const at = quota.value?.resetAt;
+  if (!at) return "";
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "";
+  return `额度将于 ${d.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })} 重置`;
+});
 const details = ref<UsageDetail[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -259,9 +311,18 @@ const loadSummary = async () => {
   }
 };
 
+const loadQuota = async () => {
+  try {
+    quota.value = await billingApi.quota();
+  } catch {
+    // 配额是辅助信息，失败不影响账单展示
+    quota.value = null;
+  }
+};
+
 const loadAll = async () => {
   loading.value = true;
-  await Promise.all([loadSummary(), loadDetails()]);
+  await Promise.all([loadSummary(), loadDetails(), loadQuota()]);
 };
 
 const loadMore = async () => {

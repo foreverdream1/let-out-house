@@ -100,6 +100,11 @@
 
           <mdui-button type="submit" full-width :loading="loading" class="mt-2 h-12">登录</mdui-button>
         </form>
+
+        <div class="mt-5 flex items-center justify-center gap-1 text-sm text-on-surface-variant">
+          <span>还没有账号？</span>
+          <a class="font-medium text-primary hover:underline" href="#" @click.prevent="router.push('/register')">立即注册</a>
+        </div>
       </section>
     </div>
   </div>

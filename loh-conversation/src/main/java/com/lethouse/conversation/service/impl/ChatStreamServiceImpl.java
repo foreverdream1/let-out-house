@@ -21,6 +21,7 @@ import com.lethouse.conversation.mapper.MessageMapper;
 import com.lethouse.conversation.service.ChatStreamService;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -60,6 +61,12 @@ public class ChatStreamServiceImpl implements ChatStreamService {
     private final AgentKbRelMapper agentKbRelMapper;
 
     private final QuotaGuard quotaGuard;
+    private final MeterRegistry meterRegistry;
+    private final com.lethouse.conversation.mapper.UserModelMapper userModelMapper;
+    private final com.lethouse.common.security.SecretCipher secretCipher;
+
+    private static final String METRIC_CHAT = "loh_chat_total";
+    private static final String METRIC_TOKENS = "loh_chat_tokens_total";
 
     @Value("${loh.agent-runtime.base-url}")
     private String baseUrl;
@@ -98,7 +105,12 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         //先调上游，拿到成功响应
         HttpResponse<InputStream> upstream;
         try {
-            quotaGuard.assertTokenQuota(TenantContext.getTenantId());
+            try {
+                quotaGuard.assertTokenQuota(TenantContext.getTenantId());
+            } catch (RuntimeException e) {
+                meterRegistry.counter(METRIC_CHAT, "outcome", "quota_rejected").increment();
+                throw e;
+            }
             upstream=agentRuntimeClient.send(buildRequest(conversation,request,agent,recent,kbIds),HttpResponse.BodyHandlers.ofInputStream());
         }catch (IOException e){
             Thread.currentThread().interrupt();
@@ -118,6 +130,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         Integer tokenOut=null;
         boolean interrupted=false;
         String citationsJson=null;
+        String citationsWarning=null;
         //上游 body 作为第一个 resource 交给 try-with-resources：
         //200 之后无论哪一步抛异常（插库失败、设头失败、客户端断开），都由编译器保证先关连接再抛
         try(InputStream upstreamBody = upstream.body();
@@ -155,6 +168,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                             tokenIn=node.path("tokenUsage").path("input").asInt();
                             tokenOut=node.path("tokenUsage").path("output").asInt();
                             citationsJson=node.hasNonNull("citations")?node.get("citations").toString():null;
+                            citationsWarning=node.hasNonNull("citationWarning")?node.path("citationWarning").asText():null;
                         }
                     }catch (Exception e){
                         log.debug("SSE时间解析跳过：{}",line);
@@ -166,7 +180,9 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             interrupted=true;
             log.debug("SSE流被中断：conversationId={}",conversationId);
         }finally {
-            persistTurn(conversationId,conversation,request.getQuery(),endContent!=null?endContent:collected.toString(),tokenIn,tokenOut,citationsJson,interrupted,agent);
+            persistTurn(conversationId,conversation,request.getQuery(),endContent!=null?endContent:collected.toString(),tokenIn,tokenOut,citationsJson,citationsWarning,interrupted,agent);
+            String outcome = endContent != null ? "success" : (interrupted ? "interrupted" : "error");
+            meterRegistry.counter(METRIC_CHAT, "outcome", outcome).increment();
         }
     }
 
@@ -178,6 +194,14 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         body.put("stream", true);
         body.put("systemPrompt",agent.getSystemPrompt());
         body.put("modelName",agent.getModelName());
+        // 用户私有模型：只有"归属当前用户"的模型才会被解析出来，他人模型查不到 → 回落全局配置
+        Map<String,Object> endpoint = userModelMapper.selectEndpoint(
+                TenantContext.getUserId(), agent.getModelName());
+        if (endpoint != null) {
+            body.put("llmBaseUrl", endpoint.get("baseUrl"));
+            String key = secretCipher.decrypt((String) endpoint.get("apiKey"));
+            if (key != null) body.put("llmApiKey", key);
+        }
         body.put("temperature",agent.getTemperature());
         body.put("maxToken",agent.getMaxToken());
         body.put("topK",agent.getTopK());
@@ -200,7 +224,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         }
     }
 
-    private void persistTurn(Long conversationId,Conversation conversation,String query,String answer,Integer tokenIn,Integer tokenOut,String citations,boolean interrupted,AgentRef agent){
+    private void persistTurn(Long conversationId,Conversation conversation,String query,String answer,Integer tokenIn,Integer tokenOut,String citations,String citationWarning,boolean interrupted,AgentRef agent){
 
         try {
             boolean hasAnswer = StringUtils.hasText(answer);
@@ -215,11 +239,14 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                 message.setMsgStatus(interrupted ? 0 : 1);
                 message.setTraceId(MDC.get("traceId"));
                 message.setCitations(citations);
+                message.setCitationWarning(citationWarning);
                 messageMapper.insert(message);
                 // 计费上报（旁路能力，内部自行吞异常，不影响对话）
                 reportUsage(message, agent, conversationId);
                 // 配额计数（与计费同源，都用 tokenUsage）
                 quotaGuard.addTokens(TenantContext.getTenantId(),(tokenIn==null?0:tokenIn)+(tokenOut==null?0:tokenOut));
+                if (tokenIn!=null) meterRegistry.counter(METRIC_TOKENS, "direction", "input").increment(tokenIn);
+                if (tokenOut!=null) meterRegistry.counter(METRIC_TOKENS, "direction", "output").increment(tokenOut);
             }
             conversationMapper.update(null, new LambdaUpdateWrapper<Conversation>()
                     .eq(Conversation::getId, conversationId)

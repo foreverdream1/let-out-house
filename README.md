@@ -46,7 +46,7 @@
 | 文档入库 | 同步解析，大文件超时 | 异步队列（Redis Stream），上传 **0.15s** 返回，失败自动重试 + 死信 |
 | 用量成本 | 不统计 | 按模型单价计费，幂等上报、故障降级、定时对账补偿 |
 | 多租户 | 无 | 三层隔离（网关覆盖 Header → ThreadLocal → MyBatis 拦截器） |
-| 验证方式 | 手工点页面 | `smoke-test.sh` 33 项端到端断言，一条命令全绿 |
+| 验证方式 | 手工点页面 | `smoke-test.sh` 37 项端到端断言，一条命令全绿 |
 
 ---
 
@@ -79,6 +79,23 @@
 - **幂等**：`uk(tenant_id, message_id)` + 前置查询双保险，重复上报只记一条
 - **降级**：计费服务不可用只记 WARN，不影响对话主链路
 - **对账**：定时任务扫描 `message` 表缺口并补录（`INSERT ... SELECT` 自身也幂等）
+
+### 可观测性（Prometheus）
+
+- Java 侧 `micrometer-registry-prometheus`，`/actuator/prometheus` 暴露业务指标：
+  `loh_chat_total{outcome}`（success / interrupted / error / quota_rejected）、
+  `loh_chat_tokens_total{direction}`、`loh_upload_total{outcome}`
+- Python 侧 `prometheus_client`，`/metrics` 暴露：
+  `rag_ingest_total{status}`（success / retry / failed / skipped）、
+  `rag_search_total{outcome}`（hit / miss / error）、`rag_consumer_up`（消费者存活）
+- 消费者存活是**最有用的那条**：协程挂了 `rag_consumer_up` 变 0，可直接告警
+
+### 引用校验（幻觉检测）
+
+- 校验回答里的 `[n]` 是否真存在于 citations：**越界即判为编造**
+- citations 为空却在长篇输出 → 标记「可能为模型自行生成」
+- 诚实拒答（"未找到相关资料"）不告警；匹配前先剥离代码块，避免 `a[3]` 误判
+- 结果写 `message.citation_warning`，SSE `end` 事件与历史消息都返回
 
 ### 配额与限流
 
@@ -138,7 +155,7 @@ flowchart TD
 | 语言 / 运行时 | **JDK 21** · **Python 3.11** | Python 虚拟环境由 `uv` 管理 |
 | 微服务 | Spring Boot 3.2.12 · Spring Cloud 2023.0.3 · Spring Cloud Alibaba 2023.0.3.2 | 版本矩阵锁定，禁止单独升级 |
 | 网关 | Spring Cloud Gateway | JWT 校验、租户注入、路由 |
-| 持久层 | MyBatis-Plus 3.5.7 · MySQL 8.0 | 逻辑删除 `deleted=id` 规避唯一键冲突 |
+| 持久层 | MyBatis-Plus 3.5.7 · MySQL 8.0 · **Flyway 9.22** | 迁移版本化（V12 起由 Flyway 自动执行），逻辑删除 `deleted=id` 规避唯一键冲突 |
 | 缓存 / 队列 | Redis（Stream + String） | 解析任务队列、分布式锁、配额计数 |
 | 向量库 | Milvus 3.0（pymilvus 3.0.2） | 集合按知识库隔离，COSINE 相似度 |
 | 执行面 | FastAPI · pymilvus · httpx · pypdf · python-docx | 全异步 I/O |
@@ -156,7 +173,7 @@ flowchart TD
 let-out-house/
 ├── contracts/                 # 前端接口契约（唯一事实源）
 │   └── frontend-api.md        # 九章：通用约定/登录/Agent/会话/SSE/文档/计费
-├── sql/                       # 版本化迁移脚本，按序执行
+├── sql/                       # V1~V11 历史手工脚本（归档，见 sql/README.md）
 │   ├── V1__init_tenant_rbac.sql
 │   ├── V2__align_permission_paths.sql
 │   ├── V3__init_kb_agent.sql
@@ -166,11 +183,13 @@ let-out-house/
 │   ├── V7__message_citations.sql
 │   ├── V8__billing.sql
 │   ├── V9__kb_collection_uk.sql
-│   └── V10__tenant_quota.sql
+│   ├── V10__tenant_quota.sql
+│   ├── V11__message_citation_warning.sql
+│   └── README.md              # 说明：V12 起由 Flyway 接管
 ├── scripts/
 │   ├── start-all.sh           # 一键启动 8 个服务
 │   ├── stop-all.sh            # 一键停止
-│   └── smoke-test.sh          # 33 项端到端断言
+│   └── smoke-test.sh          # 37 项端到端断言
 ├── docs/
 │   ├── deployment.md          # 部署手册（端口 / 环境变量 / 排查清单）
 │   └── interview-notes.md     # 架构一页纸（设计取舍与踩坑）
@@ -206,13 +225,18 @@ let-out-house/
 
 ### 1. 初始化数据库
 
+**全新环境**：先按序执行 V1~V11 历史脚本，之后由 Flyway 接管（V12+）：
+
 ```bash
-# 用 DDL 账号按序执行（脚本幂等，可重复跑）
 for f in sql/V1__*.sql sql/V2__*.sql sql/V3__*.sql sql/V4__*.sql sql/V5__*.sql \
-         sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql sql/V9__*.sql sql/V10__*.sql; do
+         sql/V6__*.sql sql/V7__*.sql sql/V8__*.sql sql/V9__*.sql sql/V10__*.sql sql/V11__*.sql; do
   mysql -h <host> -u loh_migrate -p < "$f"
 done
 ```
+
+**已有环境**：什么都不用做 —— 启动 `loh-user-tenant` 时 Flyway 会
+`baseline` 到 V11 并自动执行 V12 及之后的迁移。迁移记录在 `flyway_schema_history`。
+DDL 用独立账号 `loh_migrate`（`LOH_MIGRATE_USER` / `LOH_MIGRATE_PASSWORD`），业务账号 `loh_app` 不给 DDL 权限。
 
 ### 2. 配置环境变量
 
@@ -258,7 +282,7 @@ cd fronted && pnpm install && pnpm dev    # → http://localhost:1420
 ### 4. 一键验证
 
 ```bash
-bash scripts/smoke-test.sh                    # 服务已启动，33 项断言
+bash scripts/smoke-test.sh                    # 服务已启动，37 项断言
 bash scripts/smoke-test.sh --with-services    # 自动起停全部服务
 bash scripts/smoke-test.sh --skip-llm         # 跳过真实 LLM 调用
 ```
@@ -379,7 +403,25 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ## 测试与验证
 
-`scripts/smoke-test.sh` 覆盖 12 个阶段、33 项断言：
+### 单元测试（Java，Mockito 纯单元，不启动 Spring 容器）
+
+```
+23 个用例 / 4 个测试类，全部 < 2 秒跑完：
+
+  QuotaGuardTest           7  配额判定：未配置放行、0=不限、超限 429、累加失败不抛出、文件超限 400、纠偏写入
+  FileTypeValidatorTest    8  文件魔数：真/假 PDF、真/假 DOCX、UTF-8/GBK、NUL 字节、未知扩展名
+  BillingServiceImplTest   4  幂等跳过、计价精度（0.0008/0.001/0.0018）、未配价记 0、唯一键冲突被吞
+  UsageReconcileJobTest    4  拿不到锁跳过、未补满停止、补满继续、最多 10 轮
+```
+
+```bash
+mvn -o test                    # 全量
+mvn -o test -pl loh-billing-log  # 单模块
+```
+
+### 端到端冒烟
+
+`scripts/smoke-test.sh` 覆盖 12 个阶段、37 项断言：
 
 | 阶段 | 断言要点 |
 |---|---|
@@ -398,7 +440,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```
 ================ 结果 ================
-  通过 33 / 失败 0
+  通过 37 / 失败 0
   全部通过 ✅
 ```
 
@@ -414,10 +456,12 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 - [x] Token 计费与对账补偿
 - [x] 知识库 CRUD
 - [x] 租户配额与限流（token / 上传）
+- [x] 引用校验（幻觉检测）
 - [ ] 混合检索（向量 + BM25 融合），提升专有名词命中率
-- [ ] 引用校验：校验回答中的 `[n]` 是否存在于 citations，做幻觉检测
 - [ ] 文档解析进度实时推送（SSE / WebSocket）
-- [ ] Prometheus 指标 + Grafana 面板（actuator 已开启）
+- [x] Prometheus 业务指标（Java micrometer + Python prometheus_client）
+- [x] Flyway 迁移版本化（V12 起接管）
+- [ ] Grafana 面板（需部署 Prometheus + Grafana）
 - [ ] 多模态：图片 / 扫描件 OCR
 
 ---
@@ -445,7 +489,7 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 
 ```bash
 mvn -o clean package -DskipTests          # 编译通过
-bash scripts/smoke-test.sh                # 33 项断言全绿
+bash scripts/smoke-test.sh                # 37 项断言全绿
 ```
 
 接口变更请同步更新 `contracts/frontend-api.md`（契约是唯一事实源）。

@@ -121,16 +121,51 @@
             @input="form.agentName = $event.target.value"
           ></mdui-text-field>
 
-          <mdui-select
-            variant="outlined"
-            label="模型"
-            :value="form.modelName"
-            @change="form.modelName = $event.target.value"
-          >
-            <mdui-menu-item v-for="m in models" :key="m.value" :value="m.value">
-              {{ m.label }}
-            </mdui-menu-item>
-          </mdui-select>
+          <div class="min-w-0">
+            <mdui-text-field
+              variant="outlined"
+              label="模型"
+              required
+              helper="填模型标识，如 glm-4-flash / qwen-plus / 自建 OpenAI 兼容模型名"
+              :value="form.modelName"
+              @input="form.modelName = $event.target.value"
+            >
+              <mdui-icon slot="icon" name="smart_toy--outlined"></mdui-icon>
+            </mdui-text-field>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <!-- 我的私有模型（仅当前登录用户可见） -->
+              <button
+                v-for="m in myModels"
+                :key="'my-' + m.id"
+                type="button"
+                class="rounded-full px-2.5 py-1 text-xs transition-colors cursor-pointer"
+                :class="
+                  form.modelName === m.modelName
+                    ? 'bg-tertiary-container text-on-tertiary-container'
+                    : 'border border-tertiary/40 text-tertiary hover:bg-on-surface/[0.08]'
+                "
+                :title="m.baseUrl"
+                @click="form.modelName = m.modelName"
+              >
+                私有 · {{ m.label || m.modelName }}
+              </button>
+              <button
+                v-for="m in models"
+                :key="m.value"
+                type="button"
+                class="rounded-full px-2.5 py-1 text-xs transition-colors cursor-pointer"
+                :class="
+                  form.modelName === m.value
+                    ? 'bg-primary-container text-on-primary-container'
+                    : 'border border-outline-variant text-on-surface-variant hover:bg-on-surface/[0.08]'
+                "
+                :title="m.value"
+                @click="form.modelName = m.value"
+              >
+                {{ m.value }}
+              </button>
+            </div>
+          </div>
         </div>
 
         <mdui-text-field
@@ -220,6 +255,8 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from "vue";
+import { modelApi, type UserModelResponse } from "../../api/model";
+import { useRoute } from "vue-router";
 import { confirm } from "mdui";
 import LogoLoop from "../../components/LogoLoop.vue";
 import NumberSlider from "../../components/NumberSlider.vue";
@@ -442,6 +479,34 @@ const removeAgent = async (id: number) => {
   }
 };
 
-onMounted(loadList);
+const route = useRoute();
+
+const myModels = ref<UserModelResponse[]>([]);
+
+onMounted(async () => {
+  try { myModels.value = await modelApi.list(); } catch { myModels.value = []; }
+  await loadList();
+  // 支持从分类页带 ?agentId= 直达某个 Agent
+  const qid = Number(route.query.agentId);
+  if (!qid) return;
+  try {
+    const d = await agentApi.detail(qid);
+    editingId.value = d.agentId;
+    Object.assign(form, {
+      agentName: d.agentName,
+      description: d.description ?? "",
+      systemPrompt: d.systemPrompt,
+      modelName: d.modelName,
+      ragEnable: d.ragEnable ?? true,
+      maxToken: d.maxToken ?? 2048,
+      temperature: d.temperature ?? 0.7,
+      topK: d.topK ?? 3,
+    });
+    kbInput.value = (d.knowledgeBaseIds ?? []).join(",");
+    revealForm();
+  } catch {
+    toast.error("打开 Agent 失败", "请从列表中选择");
+  }
+});
 </script>
 

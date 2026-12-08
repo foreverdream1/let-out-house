@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import Login from "../Login.vue";
+import Register from "../Register.vue";
 import AppShell from "../layouts/AppShell.vue";
 import HomeView from "../views/HomeView.vue";
 import CategoryView from "../views/CategoryView.vue";
@@ -9,9 +10,11 @@ import AgentSettings from "../views/profile/AgentSettings.vue";
 import AgentTestView from "../views/profile/AgentTestView.vue";
 import KnowledgeView from "../views/profile/KnowledgeView.vue";
 import BillingView from "../views/profile/BillingView.vue";
+import ModelsView from "../views/profile/ModelsView.vue";
 
 const routes = [
   { path: "/login", name: "Login", component: Login, meta: { public: true } },
+  { path: "/register", name: "Register", component: Register, meta: { public: true } },
   {
     path: "/",
     component: AppShell,
@@ -53,6 +56,12 @@ const routes = [
         name: "Knowledge",
         component: KnowledgeView,
         meta: { title: "知识库文档", rail: "profile" },
+      },
+      {
+        path: "profile/models",
+        name: "Models",
+        component: ModelsView,
+        meta: { title: "我的模型", rail: "profile" },
       },
       {
         path: "profile/billing",

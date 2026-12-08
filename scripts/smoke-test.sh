@@ -235,6 +235,8 @@ info "7. 会话流式回答（真实 LLM）"
     if [ "${FULL_LEN:-0}" -gt 5 ]; then ok "回答长度 $FULL_LEN 字"; else bad "回答为空"; fi
     CITE_N=$(echo "$END_LINE" | jq_py "len(d.get('citations') or [])")
     if [ "${CITE_N:-0}" -gt 0 ]; then ok "引用 $CITE_N 条"; else bad "引用为空（期望命中知识库）"; fi
+    HAS_WARN=$(echo "$END_LINE" | jq_py "'citationWarning' in d")
+    check "${HAS_WARN:-False}" "True" "end 事件含 citationWarning 字段（引用校验）"
     TOK_IN=$(echo "$END_LINE" | jq_py "(d.get('tokenUsage') or {}).get('input',0)")
     if [ "${TOK_IN:-0}" -gt 0 ]; then ok "tokenUsage.input=$TOK_IN"; else bad "tokenUsage 缺失"; fi
   else
@@ -249,8 +251,11 @@ info "8. 计费流水"
   check "${LOG_N:-0}" "1" "计费流水已落库（messageId=${MSG_ID:-?}）"
 
   info "9. 对账补偿"
-  RECON=$(CURL -X POST "http://127.0.0.1:8084/api/task/reconcile?days=7&limit=500" -H "X-Tenant-Id: 1" | jq_py "d['data']")
-  check "${RECON:-fail}" "0" "对账无缺口（返回 0）"
+  # 第一次可能补掉历史缺口（例如某次跑测试时 billing 未启动），第二次应为 0 —— 顺带验证幂等
+  FIRST=$(CURL -X POST "http://127.0.0.1:8084/api/task/reconcile?days=7&limit=500" -H "X-Tenant-Id: 1" | jq_py "d['data']")
+  if [ "${FIRST:-fail}" = "fail" ]; then bad "对账接口不可用"; fi
+  SECOND=$(CURL -X POST "http://127.0.0.1:8084/api/task/reconcile?days=7&limit=500" -H "X-Tenant-Id: 1" | jq_py "d['data']")
+  check "${SECOND:-fail}" "0" "对账补偿幂等（第二次返回 0，首次补录 ${FIRST:-0} 条）"
 else
   info "7-9. 已跳过 LLM / 计费 / 对账（--skip-llm）"
 fi
@@ -278,6 +283,21 @@ check "${QUSED:-}" "True" "配额返回 usedTokens 字段"
 GAP=$($MYSQL "select count(*) from message m left join token_usage_log u on u.tenant_id=m.tenant_id and u.message_id=m.id
   where m.role='assistant' and m.msg_status=1 and (m.token_input>0 or m.token_output>0) and u.id is null;" 2>/dev/null | tr -d ' \r')
 check "${GAP:-x}" "0" "计费流水无缺口"
+
+info "12. 监控指标"
+# =====================================================================
+JAVA_METRIC=$(CURL "http://127.0.0.1:8083/actuator/prometheus" | grep -c "^loh_chat_total")
+if [ "${JAVA_METRIC:-0}" -ge 1 ]; then ok "conversation 暴露 loh_chat_total"; else bad "缺少 loh_chat_total 指标"; fi
+
+PY_METRIC=$(CURL "$RAG/metrics" | grep -c "^rag_consumer_up")
+check "${PY_METRIC:-0}" "1" "rag-service 暴露 rag_consumer_up（消费者存活）"
+
+FLYWAY_V=$($MYSQL "select ifnull(max(version),'none') from flyway_schema_history;" 2>/dev/null | tr -d ' \r')
+if [ "${FLYWAY_V:-none}" != "none" ] && [ "${FLYWAY_V:-0}" -ge 12 ] 2>/dev/null; then
+  ok "Flyway 迁移已接管（当前版本 V$FLYWAY_V）"
+else
+  bad "Flyway 未接管（flyway_schema_history 最新版本=${FLYWAY_V:-none}）"
+fi
 
 # =====================================================================
 printf '\n\033[1m================ 结果 ================\033[0m\n'

@@ -6,6 +6,9 @@ from fastapi import FastAPI,Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from fastapi import Response
+
 from rag_service.clients.milvus import close_client,get_client
 from rag_service.routers import search, ingest
 from rag_service.consumer.doc_parse_consumer import run_forever
@@ -24,6 +27,12 @@ async def lifespan(app:FastAPI):
 app=FastAPI(title="rag-service",version="0.1.0",lifespan=lifespan)
 app.include_router(search.router)
 app.include_router(ingest.router)
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics():
+    """Prometheus 抓取端点（业务指标 + 进程指标）。"""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
 
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request:Request,exc:RequestValidationError):

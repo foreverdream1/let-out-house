@@ -46,6 +46,8 @@ export interface MessageResponse {
    * [...] = 命中 N 条，按相关度倒序
    */
   citations: Citation[] | null;
+  /** 引用校验提示（幻觉检测）：正常为 null */
+  citationWarning?: string | null;
 }
 
 export const conversationApi = {

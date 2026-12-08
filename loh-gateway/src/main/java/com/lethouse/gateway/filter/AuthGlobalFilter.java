@@ -82,7 +82,7 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isWhiteList(String path){
-        return path.equals("/api/auth/login")||path.startsWith("/actuator");
+        return path.equals("/api/auth/login")||path.equals("/api/auth/register")||path.startsWith("/actuator");
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange,String msg){

@@ -118,6 +118,13 @@ const settings = [
     to: "/profile/agent-test",
     tone: "bg-tertiary-container text-on-tertiary-container",
   },
+    {
+    title: "我的模型",
+    desc: "自定义模型名与 Base URL / API Key",
+    icon: "smart_toy--outlined",
+    to: "/profile/models",
+    tone: "bg-tertiary-container text-on-tertiary-container",
+  },
   {
     title: "知识库文档",
     desc: "上传与管理知识库文件",

@@ -1,19 +1,40 @@
 <template>
   <div class="space-y-6">
-    <!-- 顶部：知识库 ID 输入 -->
+    <!-- 顶部：知识库选择与维护 -->
     <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div class="min-w-0 flex-1 sm:max-w-xs">
-        <mdui-text-field
-          variant="outlined"
-          label="知识库 ID"
-          placeholder="如 1"
-          :value="kbInput"
-          :disabled="loading"
-          @input="kbInput = $event.target.value"
-          @keydown.enter.prevent="loadDocuments"
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:max-w-xl">
+        <mdui-select
+          class="min-w-0 w-full flex-1 sm:w-auto sm:max-w-sm"
+          label="知识库"
+          :value="kbId === null ? '' : String(kbId)"
+          :disabled="loadingKbs || !kbs.length"
+          @change="onKbChange(Number($event.target.value))"
         >
           <mdui-icon slot="icon" name="folder--outlined"></mdui-icon>
-        </mdui-text-field>
+          <mdui-menu-item
+            v-for="kb in kbs"
+            :key="kb.id"
+            :value="String(kb.id)"
+            :title="`${kb.kbCode} · ${kb.docCount} 篇文档`"
+          >
+            {{ kb.kbName }}
+          </mdui-menu-item>
+        </mdui-select>
+        <mdui-button variant="tonal" icon="create_new_folder--outlined" @click="openCreate">
+          新建
+        </mdui-button>
+        <mdui-button-icon
+          v-if="currentKb"
+          icon="edit--outlined"
+          title="编辑知识库"
+          @click="openEdit(currentKb)"
+        ></mdui-button-icon>
+        <mdui-button-icon
+          v-if="currentKb"
+          icon="delete--outlined"
+          title="删除知识库"
+          @click="removeKb(currentKb)"
+        ></mdui-button-icon>
       </div>
       <p class="page-subtitle !mt-0 hidden flex-1 sm:block">
         管理该知识库的文档，上传后会解析、切片并写入向量库。
@@ -29,11 +50,15 @@
       </mdui-button>
     </header>
 
-    <!-- 未选择知识库 -->
-    <section v-if="!kbId" class="m3-card flex flex-col items-center gap-3 px-5 py-16 text-on-surface-variant">
+    <!-- 还没有知识库 -->
+    <section
+      v-if="!kbs.length"
+      class="m3-card flex flex-col items-center gap-3 px-5 py-16 text-on-surface-variant"
+    >
       <mdui-icon name="folder_open" class="text-5xl opacity-50"></mdui-icon>
-      <span class="text-sm">输入知识库 ID 后加载文档</span>
-      <span class="text-xs opacity-60">知识库 ID 可在 Agent 配置页的「关联知识库」里查看</span>
+      <span class="text-sm">还没有知识库</span>
+      <span class="text-xs opacity-60">创建后即可上传文档，并可在 Agent 配置里关联使用</span>
+      <mdui-button variant="tonal" icon="add" @click="openCreate">新建知识库</mdui-button>
     </section>
 
     <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[360px_1fr]">
@@ -154,10 +179,36 @@
       </section>
     </div>
   </div>
+
+    <!-- 新建 / 编辑知识库 -->
+    <mdui-dialog :open="dialogOpen" class="w-[min(92vw,26rem)]" @closed="dialogOpen = false">
+      <div slot="headline">{{ editing ? "编辑知识库" : "新建知识库" }}</div>
+      <div class="flex flex-col gap-4 pt-1">
+        <mdui-text-field
+          label="名称"
+          :value="form.kbName"
+          @input="form.kbName = $event.target.value"
+        ></mdui-text-field>
+        <mdui-text-field
+          label="编码"
+          :value="form.kbCode"
+          :disabled="!!editing"
+          helper="小写字母开头，可含数字与下划线，创建后不可修改"
+          @input="form.kbCode = $event.target.value"
+        ></mdui-text-field>
+        <mdui-text-field
+          label="描述（选填）"
+          :value="form.description"
+          @input="form.description = $event.target.value"
+        ></mdui-text-field>
+      </div>
+      <mdui-button slot="action" variant="text" @click="dialogOpen = false">取消</mdui-button>
+      <mdui-button slot="action" :loading="saving" @click="saveKb">保存</mdui-button>
+    </mdui-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { confirm } from "mdui";
 import {
   knowledgeApi,
@@ -165,14 +216,25 @@ import {
   MAX_FILE_SIZE,
   PARSE_STATUS,
   type DocumentResponse,
+  type KnowledgeBaseResponse,
 } from "../../api/knowledge";
 import { toast } from "../../composables/useToast";
 
 const KB_KEY = "knowledgeLastKbId";
 const PAGE = 20;
 
-const kbInput = ref(localStorage.getItem(KB_KEY) || "");
+/** 知识库列表与当前选中项 */
+const kbs = ref<KnowledgeBaseResponse[]>([]);
 const kbId = ref<number | null>(null);
+const loadingKbs = ref(false);
+
+/** 新建 / 编辑弹窗 */
+const dialogOpen = ref(false);
+const editing = ref<KnowledgeBaseResponse | null>(null);
+const saving = ref(false);
+const form = reactive({ kbName: "", kbCode: "", description: "" });
+
+const currentKb = computed(() => kbs.value.find((k) => k.id === kbId.value) || null);
 
 const documents = ref<DocumentResponse[]>([]);
 const total = ref(0);
@@ -246,11 +308,8 @@ const fmtTime = (iso: string) => {
 let loadToken = 0;
 
 const loadDocuments = async (reset = true) => {
-  const id = Number(kbInput.value.trim());
-  if (!id || !Number.isInteger(id) || id <= 0) {
-    toast.error("知识库 ID 无效", "请输入正整数");
-    return;
-  }
+  const id = kbId.value;
+  if (!id) return;
 
   if (reset) {
     loading.value = true;
@@ -263,7 +322,6 @@ const loadDocuments = async (reset = true) => {
   try {
     const res = await knowledgeApi.list(id, { pageNum: page.value, pageSize: PAGE });
     if (token !== loadToken) return;
-    kbId.value = id;
     localStorage.setItem(KB_KEY, String(id));
     documents.value = reset ? res.list : [...documents.value, ...res.list];
     total.value = res.total;
@@ -430,10 +488,143 @@ const removeDocument = async (d: DocumentResponse) => {
   }
 };
 
-const canLoad = computed(() => !!kbInput.value.trim());
+/* ---------------- 知识库 ---------------- */
+
+const loadKbs = async (preferId?: number | null) => {
+  loadingKbs.value = true;
+  try {
+    const res = await knowledgeApi.listKbs({ pageNum: 1, pageSize: 100 });
+    kbs.value = res.list;
+
+    // 选择优先级：调用方指定 > 上次记住的 > 第一个
+    const remembered = Number(localStorage.getItem(KB_KEY) || 0) || null;
+    const candidates = [preferId, remembered, kbs.value[0]?.id];
+    const next = candidates.find((id) => id && kbs.value.some((k) => k.id === id)) || null;
+
+    kbId.value = next;
+    if (next) {
+      localStorage.setItem(KB_KEY, String(next));
+      await loadDocuments();
+    } else {
+      documents.value = [];
+      total.value = 0;
+    }
+  } catch (e) {
+    toast.error("加载知识库失败", (e as Error).message);
+  } finally {
+    loadingKbs.value = false;
+  }
+};
+
+const onKbChange = async (id: number) => {
+  if (!id || id === kbId.value) return;
+  kbId.value = id;
+  localStorage.setItem(KB_KEY, String(id));
+  documents.value = [];
+  total.value = 0;
+  page.value = 1;
+  await loadDocuments();
+};
+
+/** 由名称生成合法编码：小写字母开头 + 数字下划线 */
+const suggestCode = (name: string) => {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+  return /^[a-z]/.test(base) ? base : `kb_${base}`.slice(0, 40);
+};
+
+const openCreate = () => {
+  editing.value = null;
+  form.kbName = "";
+  form.kbCode = "";
+  form.description = "";
+  dialogOpen.value = true;
+};
+
+const openEdit = (kb: KnowledgeBaseResponse) => {
+  editing.value = kb;
+  form.kbName = kb.kbName;
+  form.kbCode = kb.kbCode;
+  form.description = kb.description || "";
+  dialogOpen.value = true;
+};
+
+const saveKb = async () => {
+  if (saving.value) return;
+  const name = form.kbName.trim();
+  if (!name) {
+    toast.error("请填写知识库名称");
+    return;
+  }
+  // 新建时编码可由名称自动推导，用户不改也能提交
+  const code = (form.kbCode.trim() || suggestCode(name)).toLowerCase();
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(code)) {
+    toast.error("编码不合法", "需小写字母开头，可含数字与下划线，2~64 位");
+    return;
+  }
+
+  saving.value = true;
+  try {
+    if (editing.value) {
+      await knowledgeApi.updateKb(editing.value.id, {
+        kbCode: editing.value.kbCode,
+        kbName: name,
+        description: form.description.trim() || undefined,
+      });
+      toast.success("已保存", name);
+      dialogOpen.value = false;
+      await loadKbs(editing.value.id);
+    } else {
+      const id = await knowledgeApi.createKb({
+        kbCode: code,
+        kbName: name,
+        description: form.description.trim() || undefined,
+      });
+      toast.success("知识库已创建", name);
+      dialogOpen.value = false;
+      await loadKbs(id);
+    }
+  } catch (e) {
+    toast.error("保存失败", (e as Error).message);
+  } finally {
+    saving.value = false;
+  }
+};
+
+const removeKb = async (kb: KnowledgeBaseResponse) => {
+  try {
+    await confirm({
+      headline: "删除知识库",
+      description: `确定删除「${kb.kbName}」吗？${
+        kb.docCount > 0 ? `该库还有 ${kb.docCount} 篇文档，需要先清空文档才能删除。` : "该操作不可撤销。"
+      }`,
+      confirmText: "删除",
+      cancelText: "取消",
+      icon: "delete--outlined",
+    });
+  } catch {
+    return;
+  }
+
+  try {
+    await knowledgeApi.deleteKb(kb.id);
+    toast.success("已删除", kb.kbName);
+    if (kbId.value === kb.id) {
+      kbId.value = null;
+      documents.value = [];
+      total.value = 0;
+    }
+    await loadKbs();
+  } catch (e) {
+    toast.error("删除失败", (e as Error).message);
+  }
+};
 
 onMounted(() => {
-  if (canLoad.value) loadDocuments();
+  loadKbs();
 });
 
 onBeforeUnmount(() => {

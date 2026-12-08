@@ -17,6 +17,19 @@ spring:
       minimum-idle: 5
       connection-timeout: 3000
 
+  # Flyway：DDL 迁移（独立账号 loh_migrate，业务账号 loh_app 不给 DDL 权限）
+  # 只在 user-tenant 启用，避免多服务同时迁移；其他服务不参与
+  flyway:
+    enabled: true
+    url: "jdbc:mysql://106.14.90.100:3306/let_out_house?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false"
+    user: ${LOH_MIGRATE_USER:loh_migrate}
+    password: ${LOH_MIGRATE_PASSWORD:666666}
+    locations: classpath:db/migration
+    # 已有库（手工执行过 V1~V11）标记为 baseline 11，只跑 V12+
+    baseline-on-migrate: true
+    baseline-version: 11
+    baseline-description: "legacy manual scripts V1-V11"
+
   # Boot3 前缀是 spring.data.redis，不是 spring.redis，写错会静默连默认地址
   data:
     redis:

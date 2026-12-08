@@ -32,6 +32,7 @@ public class BillingServiceImpl implements BillingService {
     private final TokenUsageLogMapper tokenUsageLogMapper;
 
     private final TenantQuotaMapper tenantQuotaMapper;
+    private final com.lethouse.billing.mapper.UserModelPriceMapper userModelPriceMapper;
 
     @Override
     public void report(UsageReportRequest req, Long tenantId) {
@@ -50,6 +51,15 @@ public class BillingServiceImpl implements BillingService {
                 .last("limit 1"));
         BigDecimal inPrice = price == null ? BigDecimal.ZERO : price.getInputPrice();
         BigDecimal outPrice = price == null ? BigDecimal.ZERO : price.getOutputPrice();
+        // 平台价目表没有该模型（通常是用户私有模型）→ 用用户自定的单价，仍是 0 就记 0 元
+        if (price == null && req.getUserId() != null) {
+            java.util.Map<String, Object> own = userModelPriceMapper.selectByUserAndModel(
+                    req.getUserId(), req.getModelName());
+            if (own != null) {
+                if (own.get("inputPrice") != null) inPrice = new BigDecimal(own.get("inputPrice").toString());
+                if (own.get("outputPrice") != null) outPrice = new BigDecimal(own.get("outputPrice").toString());
+            }
+        }
 
         //计算价格
         BigDecimal million = BigDecimal.valueOf(1_000_000);

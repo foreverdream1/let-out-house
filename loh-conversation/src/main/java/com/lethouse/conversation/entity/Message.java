@@ -21,4 +21,5 @@ public class Message {
     private String traceId;
     private LocalDateTime createdAt;
     private String citations;
+    private String citationWarning;
 }

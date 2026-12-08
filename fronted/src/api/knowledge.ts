@@ -2,10 +2,32 @@ import http from "./http";
 import type { PageResult } from "./agent";
 
 /**
- * 知识库文档管理。
+ * 知识库与知识库下的文档管理。
  *
- * 后端没有「知识库列表」接口，kbId 需要外部提供（Agent 配置里关联的那个）。
+ * 知识库：GET/POST /api/knowledge、GET/PUT/DELETE /api/knowledge/{id}
+ * 文档：  /api/knowledge/{kbId}/documents
  */
+
+export interface KnowledgeBaseResponse {
+  id: number;
+  kbCode: string;
+  kbName: string;
+  description: string | null;
+  embeddingModel: string;
+  collectionName: string;
+  docCount: number;
+  /** 1 启用 / 0 停用 */
+  status: number;
+  createdAt: string;
+}
+
+export interface KnowledgeBaseSaveRequest {
+  kbCode: string;
+  kbName: string;
+  description?: string;
+  embeddingModel?: string;
+  status?: number;
+}
 
 export interface DocumentResponse {
   id: number;
@@ -32,9 +54,30 @@ export const ALLOWED_EXTENSIONS = ["pdf", "docx", "md", "txt"];
 export const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 export const knowledgeApi = {
+  /* ---------------- 知识库 ---------------- */
+
+  listKbs: (p: { pageNum?: number; pageSize?: number; keyword?: string } = {}) =>
+    http.get<never, PageResult<KnowledgeBaseResponse>>("/api/knowledge/list", {
+      params: p,
+    }),
+
+  getKb: (kbId: number) =>
+    http.get<never, KnowledgeBaseResponse>(`/api/knowledge/${kbId}`),
+
+  createKb: (req: KnowledgeBaseSaveRequest) =>
+    http.post<never, number>("/api/knowledge", req),
+
+  updateKb: (kbId: number, req: KnowledgeBaseSaveRequest) =>
+    http.put<never, void>(`/api/knowledge/${kbId}`, req),
+
+  /** 库里还有文档时会返回 400，需要先删文档 */
+  deleteKb: (kbId: number) => http.delete<never, void>(`/api/knowledge/${kbId}`),
+
+  /* ---------------- 文档 ---------------- */
+
   /**
-   * 上传后后端会同步做「解析 + 切片 + 向量化」，耗时可能远超默认 15s，
-   * 所以这里单独把超时放大到 5 分钟。
+   * 上传后后端只投队列（异步解析），接口很快返回；
+   * 这里仍把超时放宽到 5 分钟，避免大文件上传本身超时。
    * 注意不要手动设置 Content-Type —— 浏览器要自己带 multipart boundary。
    */
   upload: (kbId: number, file: File, onProgress?: (percent: number) => void) => {

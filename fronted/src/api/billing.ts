@@ -29,6 +29,18 @@ export interface UsageDetail {
   createdAt: string;
 }
 
+export interface QuotaInfo {
+  /** 每日 token 上限，0 表示不限 */
+  dailyTokenQuota: number;
+  usedTokens: number;
+  /** -1 表示不限 */
+  remainTokens: number;
+  resetAt: string;
+  hourlyUploadLimit: number;
+  dailyUploadLimit: number;
+  singleFileMaxMb: number;
+}
+
 /** 后端要求 yyyy-MM-dd HH:mm:ss，左闭右开 */
 export const formatBillingTime = (d: Date) => {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -41,4 +53,7 @@ export const billingApi = {
 
   detail: (p: { pageNum?: number; pageSize?: number } = {}) =>
     http.get<never, PageResult<UsageDetail>>("/api/billing/detail", { params: p }),
+
+  /** 当前租户配额与今日用量（配额为 0 / 剩余为 -1 表示不限） */
+  quota: () => http.get<never, QuotaInfo>("/api/billing/quota"),
 };

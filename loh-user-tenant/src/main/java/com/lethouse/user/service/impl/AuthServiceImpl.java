@@ -6,12 +6,14 @@ import com.lethouse.common.exception.BusinessException;
 import com.lethouse.common.security.JwtUtils;
 import com.lethouse.user.dto.LoginRequest;
 import com.lethouse.user.dto.LoginResponse;
+import com.lethouse.user.dto.RegisterRequest;
 import com.lethouse.user.entity.SysUser;
 import com.lethouse.user.entity.Tenant;
 import com.lethouse.user.mapper.SysUserMapper;
 import com.lethouse.user.mapper.TenantMapper;
 import com.lethouse.user.service.AuthService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -66,6 +68,56 @@ public class AuthServiceImpl implements AuthService {
         sysUserMapper.updateById(patch);
 
         String token = jwtUtils.generateToken(user.getId(), tenant.getId(), tenant.getTenantCode(), user.getUsername());
+        LoginResponse response = new LoginResponse();
+        response.setToken(token);
+        response.setUserId(user.getId());
+        response.setTenantId(tenant.getId());
+        response.setTenantCode(tenant.getTenantCode());
+        response.setUsername(user.getUsername());
+        response.setNickname(user.getRealName());
+        response.setRoleList(List.of());
+        return response;
+    }
+
+
+    @Override
+    public LoginResponse register(RegisterRequest req) {
+        // ① 租户校验（tenant 表在 IGNORE_TABLES，不会自动拼 tenant_id）
+        Tenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
+                .eq(Tenant::getTenantCode, req.getTenantCode()));
+        if (tenant == null || tenant.getStatus() == null || tenant.getStatus() != 1) {
+            throw new BusinessException(400, "租户不存在或已停用");
+        }
+        if (tenant.getExpireAt() != null && tenant.getExpireAt().isBefore(LocalDateTime.now())) {
+            throw new BusinessException(400, "租户已过期，请联系管理员");
+        }
+        // ② 塞租户上下文，后续查询/插入由拦截器自动带 tenant_id
+        TenantContext.set(tenant.getId(), null, TenantContext.getRequestId());
+
+        // ③ 同租户内用户名唯一（uk_tenant_username）
+        Long exists = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, req.getUsername()));
+        if (exists != null && exists > 0) {
+            throw new BusinessException(400, "用户名已被占用");
+        }
+
+        SysUser user = new SysUser();
+        user.setUsername(req.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
+        user.setRealName(req.getRealName());
+        user.setEmail(req.getEmail());
+        user.setPhone(req.getPhone());
+        user.setStatus(1);
+        try {
+            sysUserMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            // 并发注册同名：前置检查没拦住，交给唯一键兜底
+            throw new BusinessException(400, "用户名已被占用");
+        }
+
+        // ④ 注册即登录：直接签发 token，前端不用再跳一次登录
+        String token = jwtUtils.generateToken(user.getId(), tenant.getId(),
+                tenant.getTenantCode(), user.getUsername());
         LoginResponse response = new LoginResponse();
         response.setToken(token);
         response.setUserId(user.getId());

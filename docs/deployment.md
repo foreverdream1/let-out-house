@@ -128,9 +128,57 @@ LOH_RAG_SERVICE_BASE_URL=http://127.0.0.1:8002
 
 ---
 
+## 三之二、测试
+
+```bash
+mvn -o test                        # 全部单元测试（23 个用例，约 5 秒）
+mvn -o test -pl loh-billing-log    # 只跑某个模块
+bash scripts/smoke-test.sh         # 端到端 34 项断言（需服务已启动）
+```
+
+单元测试全部是 Mockito 纯单元测试，**不依赖 MySQL/Redis/Milvus**，可以在任何机器上跑。
+
+## 三之三、监控指标
+
+| 服务 | 端点 | 内容 |
+|---|---|---|
+| `loh-conversation` (8083) | `/actuator/prometheus` | 对话次数、token 消耗、配额拒绝 |
+| `loh-agent-config` (8082) | `/actuator/prometheus` | 上传结果（success / rejected / parse_failed） |
+| `rag-service` (8002) | `/metrics` | 入库结果、检索命中率、**消费者存活** |
+
+`prometheus.yml` 抓取配置示例：
+
+```yaml
+scrape_configs:
+  - job_name: loh-java
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['127.0.0.1:8083', '127.0.0.1:8082']
+  - job_name: loh-python
+    static_configs:
+      - targets: ['127.0.0.1:8002']
+```
+
+建议优先配置的两条告警：
+
+```yaml
+# 消费者挂了：文档会一直停在「待解析」
+- alert: RagConsumerDown
+  expr: rag_consumer_up == 0
+  for: 5m
+# 配额拒绝率骤升：可能某个租户在刷
+- alert: QuotaRejectSpike
+  expr: rate(loh_chat_total{outcome="quota_rejected"}[5m]) > 1
+  for: 10m
+```
+
+**注意**：`/metrics` 未做鉴权，仅限内网访问；对外暴露请用网关白名单或只走 Prometheus 内网抓取。
+
 ## 四、数据库初始化
 
-按序执行 `sql/V1 ~ V10`，执行账号用 `loh_migrate`（DDL 专用）：
+**V12 起由 Flyway 自动执行**（`loh-user-tenant` 启动时，见下节）；`V1~V11` 为历史手工脚本，仅全新环境需要按序执行一次。
+
+按序执行 `sql/V1 ~ V11`，执行账号用 `loh_migrate`（DDL 专用）：
 
 | 脚本 | 内容 |
 |---|---|
@@ -144,6 +192,7 @@ LOH_RAG_SERVICE_BASE_URL=http://127.0.0.1:8002
 | `V8__billing.sql` | `model_price`、`token_usage_log` + 单价初始化 |
 | `V9__kb_collection_uk.sql` | `knowledge_base` 集合名唯一键纳入 `deleted`（支持软删后同编码重建） |
 | `V10__tenant_quota.sql` | `tenant_quota` 租户配额（token / 上传次数 / 单文件大小）+ 默认行 |
+| `V11__message_citation_warning.sql` | `message.citation_warning`（引用校验提示） |
 
 三个账号分工（已在 V1 建立）：
 
@@ -152,6 +201,24 @@ LOH_RAG_SERVICE_BASE_URL=http://127.0.0.1:8002
 - `loh_ro`：只读（rag-service 检索回查）
 
 ---
+
+### Flyway（V12+）
+
+| 项 | 值 |
+|---|---|
+| 启用位置 | **仅 `loh-user-tenant`**（避免多服务并发迁移） |
+| 脚本目录 | `loh-user-tenant/src/main/resources/db/migration/` |
+| 账号 | `${LOH_MIGRATE_USER}` / `${LOH_MIGRATE_PASSWORD}`（DDL 专用，默认 `loh_migrate`） |
+| 基线 | `baseline-version=11`：已有库标记为 V11，只跑 V12+ |
+
+```sql
+-- 查看迁移状态
+SELECT installed_rank, version, description, type, success, installed_on
+FROM flyway_schema_history ORDER BY installed_rank;
+```
+
+新增迁移：在 `db/migration/` 建 `V13__xxx.sql`，重启 `loh-user-tenant` 即自动执行（已执行过的不会重复跑）。
+**不要修改已执行的脚本**（校验和会失配导致启动失败），要改就加新版本。
 
 ## 五、构建
 

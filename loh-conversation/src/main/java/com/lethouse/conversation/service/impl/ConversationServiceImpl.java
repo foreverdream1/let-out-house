@@ -107,6 +107,7 @@ public class ConversationServiceImpl implements ConversationService {
         r.setMessageId(e.getId());
         r.setTokenInput(e.getTokenInput());
         r.setTokenOutput(e.getTokenOutput());
+        r.setCitationWarning(e.getCitationWarning());
         if(StringUtils.hasText(e.getCitations())){
             try {
                 r.setCitations(objectMapper.readTree(e.getCitations()));

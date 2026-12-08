@@ -21,6 +21,12 @@ public class AgentSaveRequest {
     @NotBlank(message = "模型不能为空")
     private String modelName;
 
+    /** 自定义 Base URL（选填，如 https://api.example.com/v1） */
+    private String baseUrl;
+
+    /** 明文 API Key（选填；编辑时留空表示不修改，传空串表示清除） */
+    private String apiKey;
+
     private Boolean ragEnable;
 
     @Min(1)@Max(32000)

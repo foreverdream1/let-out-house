@@ -115,6 +115,35 @@ try {
 
 ---
 
+### 2.x 注册（已实现）
+
+**POST `/api/auth/register`**（**公开接口**，无需 token）
+
+```json
+{ "tenantCode": "platform", "username": "zhangsan", "password": "Zhang@2026", "realName": "张三" }
+```
+
+| 字段 | 必填 | 约束 |
+|---|---|---|
+| `tenantCode` | ✅ | 目标租户编码，前端默认 `platform` |
+| `username` | ✅ | 字母开头，字母/数字/下划线，3~32 位；同租户内唯一 |
+| `password` | ✅ | 8~64 位 |
+| `realName` | ❌ | ≤64 字 |
+| `email` / `phone` | ❌ | 邮箱格式 / 手机号格式 |
+
+**响应与登录一致**（注册即登录，直接返回 token，前端无需再跳登录）：
+
+```json
+{ "code": 0, "msg": "success",
+  "data": { "token": "eyJ...", "userId": 12, "tenantId": 1,
+            "tenantCode": "platform", "username": "zhangsan",
+            "nickname": "张三", "roleList": [] },
+  "traceId": "..." }
+```
+
+常见错误：`400 用户名已被占用`、`400 租户不存在或已停用`、`400 密码长度 8~64 位`。
+**注意**：新用户默认无角色（`roleList` 为空，与当前登录接口行为一致）。
+
 ## 三、Agent 配置
 
 ### 3.1 创建 Agent
@@ -371,6 +400,7 @@ try {
   "tokenInput": 182,
   "tokenOutput": 28,
   "createdAt": "2026-10-30T22:25:11.031",
+  "citationWarning": null,
   "citations": [
     {
       "index": 1,
@@ -503,7 +533,7 @@ data: {"type":"chunk","content":"这","traceId":"xxx"}
 
 data: {"type":"chunk","content":"是","traceId":"xxx"}
 
-data: {"type":"end","fullContent":"这是一段回答","tokenUsage":{"input":182,"output":28},"citations":[...],"traceId":"xxx"}
+data: {"type":"end","fullContent":"这是一段回答","tokenUsage":{"input":182,"output":28},"citations":[...],"citationWarning":null,"citedIndexes":[1],"invalidIndexes":[],"traceId":"xxx"}
 
 ```
 
@@ -515,7 +545,19 @@ data: {"type":"end","fullContent":"这是一段回答","tokenUsage":{"input":182
 | `tokenUsage.input` | int | 提示词 token 数（含 RAG 上下文） |
 | `tokenUsage.output` | int | 回答 token 数 |
 | `citations` | array | **引用来源**，未命中知识库时为 `[]`（不是 null） |
+| `citationWarning` | string \| null | **引用校验提示**，正常为 `null`；非空时前端应展示"仅供参考"提示 |
+| `citedIndexes` | int[] | 回答正文里出现的引用编号（去重升序） |
+| `invalidIndexes` | int[] | 越界编号（引用了不存在的来源，即编造） |
 | `traceId` | string | 链路追踪 ID |
+
+### citationWarning 的两种取值
+
+| 文案 | 触发条件 | 前端建议 |
+|---|---|---|
+| `回答引用了不存在的来源 [5]，可能存在编造` | 正文出现 `[n]` 但 `n` 不在 citations 里 | 气泡下方黄色提示条 + 引用区顶部标注"仅供参考" |
+| `回答中未引用任何知识库内容，可能是模型自行生成` | citations 为空且回答较长、且没有"未找到"类措辞 | 同上 |
+
+注意：模型"诚实拒答"（回答"知识库中未找到相关资料"）**不会**告警；回答里没写 `[n]` 但 citations 非空也**不会**告警（避免噪音）。
 
 ### citations 数组元素
 

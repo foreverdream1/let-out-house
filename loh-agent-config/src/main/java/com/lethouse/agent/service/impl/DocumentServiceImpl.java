@@ -15,6 +15,7 @@ import com.lethouse.common.context.TenantContext;
 import com.lethouse.common.exception.BusinessException;
 import com.lethouse.common.quota.QuotaGuard;
 import com.lethouse.common.result.PageResult;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,6 +54,9 @@ public class DocumentServiceImpl implements DocumentService {
     private final RagTaskPublisher ragTaskPublisher;
 
     private final QuotaGuard quotaGuard;
+    private final MeterRegistry meterRegistry;
+
+    private static final String METRIC_UPLOAD = "loh_upload_total";
     /** 文件落盘根目录（Java 与 rag-service 需同机共享） */
     @Value("${loh.rag.storage-dir}")
     private String storageDir;
@@ -66,7 +70,12 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public DocumentResponse upload(Long kbId, MultipartFile file) {
-        quotaGuard.assertUploadAllowed(TenantContext.getTenantId(), file.getSize());
+        try {
+            quotaGuard.assertUploadAllowed(TenantContext.getTenantId(), file.getSize());
+        } catch (RuntimeException e) {
+            meterRegistry.counter(METRIC_UPLOAD, "outcome", "rejected").increment();
+            throw e;
+        }
         // ① 校验知识库归属（租户拦截器自动带 tenant_id）
         KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
         if (kb == null || !Integer.valueOf(1).equals(kb.getStatus())) {
@@ -160,6 +169,7 @@ public class DocumentServiceImpl implements DocumentService {
                         .setSql("doc_count = doc_count + 1"));
             }
             log.info("文档已入队待解析：docId={}", doc.getId());
+            meterRegistry.counter(METRIC_UPLOAD, "outcome", "success").increment();
             return toResponse(documentMapper.selectById(doc.getId()));
         }
 
@@ -211,6 +221,7 @@ public class DocumentServiceImpl implements DocumentService {
                         .setSql("doc_count = doc_count + 1"));
             }
             log.info("文档入库完成：docId={}, kbId={}, chunkCount={}", doc.getId(), kbId, chunkCount);
+            meterRegistry.counter(METRIC_UPLOAD, "outcome", "success").increment();
         } else {
             String reason = failReason != null ? failReason : "未解析到文本内容（可能是扫描件PDF或空文档）";
             documentMapper.update(null, new LambdaUpdateWrapper<Document>()
@@ -218,6 +229,7 @@ public class DocumentServiceImpl implements DocumentService {
                     .set(Document::getParseStatus, PARSE_FAILED)
                     .set(Document::getFailReason, abbreviate(reason, 500)));
             log.warn("文档入库失败：docId={}, reason={}", doc.getId(), reason);
+            meterRegistry.counter(METRIC_UPLOAD, "outcome", "parse_failed").increment();
         }
 
         return toResponse(documentMapper.selectById(doc.getId()));

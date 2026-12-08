@@ -14,6 +14,12 @@ public class AgentResponse {
     private String description;
     private String systemPrompt;
     private String modelName;
+    /** 自定义 Base URL（原文可回显） */
+    private String baseUrl;
+    /** 已配置的 Key 掩码，如 sk-a****wxyz；未配置为 null */
+    private String apiKeyMask;
+    /** 是否已单独配置 Key（前端用于占位提示） */
+    private Boolean hasApiKey;
     private Boolean ragEnable;
     private Integer maxToken;
     private BigDecimal temperature;

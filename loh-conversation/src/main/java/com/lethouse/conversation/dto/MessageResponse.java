@@ -14,4 +14,5 @@ public class MessageResponse {
     private Integer tokenOutput;
     private LocalDateTime createdAt;
     private JsonNode citations;
+    private String citationWarning;
 }

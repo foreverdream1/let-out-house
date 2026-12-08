@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter,Header
 
 from rag_service.clients.embedding import embed_texts
+from rag_service.metrics import count_search
 from rag_service.clients.milvus import get_client
 from rag_service.config import settings
 from rag_service.db import fetch_chunks,fetch_kb_collections
@@ -73,7 +74,9 @@ async def search(
                 "score": round(m["score"], 4),
             })
 
+        count_search("hit" if chunks else "miss")
         return _ok({"chunks":chunks,"elapsedMs":int((time.perf_counter()-t0)*1000)},trace_id)
 
     except Exception as e:
+        count_search("error")
         return _fail(500,str(e)[:200],trace_id)

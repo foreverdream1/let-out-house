@@ -30,6 +30,12 @@ export interface ChatEndEvent {
   tokenUsage?: { input: number; output: number };
   /** 引用来源；未命中知识库时为 []（不是 null） */
   citations?: Citation[];
+  /** 引用校验提示（幻觉检测）：正常为 null */
+  citationWarning?: string | null;
+  /** 回答正文里出现的引用编号（去重升序） */
+  citedIndexes?: number[];
+  /** 越界编号（引用了不存在的来源） */
+  invalidIndexes?: number[];
   traceId?: string;
 }
 

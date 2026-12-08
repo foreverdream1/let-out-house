@@ -1,7 +1,20 @@
 <template>
   <!-- citations 为 null 时父组件不渲染；这里只处理 [] 和 [...] 两种情况 -->
-  <div v-if="citations" class="mt-2">
-    <!-- 未命中：轻量提示，不占视觉重量 -->
+  <div v-if="citations || warning" class="mt-2">
+    <!-- 引用校验提示（幻觉检测）：模型可能编造了不存在的来源 -->
+    <div
+      v-if="warning"
+      class="mb-2 flex items-start gap-2 rounded-2xl border border-outline-variant/60 bg-surface-container-high px-3 py-2"
+    >
+      <mdui-icon name="report_problem--outlined" class="mt-0.5 shrink-0 text-[16px] text-primary"></mdui-icon>
+      <div class="min-w-0">
+        <div class="text-xs font-medium text-on-surface">引用存疑，仅供参考</div>
+        <div class="mt-0.5 text-xs leading-relaxed text-on-surface-variant">{{ warning }}</div>
+      </div>
+    </div>
+
+    <template v-if="citations">
+      <!-- 未命中：轻量提示，不占视觉重量 -->
     <div
       v-if="!citations.length"
       class="inline-flex items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 py-1 text-xs text-on-surface-variant"
@@ -64,6 +77,7 @@
         </ul>
       </Transition>
     </template>
+    </template>
   </div>
 </template>
 
@@ -71,7 +85,11 @@
 import { ref } from "vue";
 import type { Citation } from "../api/conversation";
 
-defineProps<{ citations: Citation[] | null }>();
+defineProps<{
+  citations: Citation[] | null;
+  /** 引用校验提示；非空表示回答可能编造了来源 */
+  warning?: string | null;
+}>();
 
 const expanded = ref(false);
 

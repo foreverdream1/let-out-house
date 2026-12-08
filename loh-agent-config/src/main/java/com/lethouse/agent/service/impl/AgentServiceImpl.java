@@ -29,6 +29,7 @@ public class AgentServiceImpl implements AgentService {
     private final AgentConfigMapper agentConfigMapper;
     private final AgentKbRelMapper agentKbRelMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
+    private final com.lethouse.common.security.SecretCipher secretCipher;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -135,6 +136,9 @@ public class AgentServiceImpl implements AgentService {
         r.setTemperature(e.getTemperature());
         r.setTopK(e.getTopK());
         r.setModelName(e.getModelName());
+        r.setBaseUrl(e.getBaseUrl());
+        r.setApiKeyMask(secretCipher.mask(e.getApiKey()));
+        r.setHasApiKey(e.getApiKey() != null && !e.getApiKey().isBlank());
         r.setRagEnable(Integer.valueOf(1).equals(e.getRagEnable()));
         r.setSystemPrompt(e.getSystemPrompt());
         r.setCreatedAt(e.getCreatedAt());
@@ -148,9 +152,21 @@ public class AgentServiceImpl implements AgentService {
         entity.setMaxToken(request.getMaxToken());
         entity.setTemperature(request.getTemperature());
         entity.setModelName(request.getModelName());
+        entity.setBaseUrl(blankToNull(request.getBaseUrl()));
+        // apiKey: null=不修改（沿用旧值）, ""=清除, 非空=加密后写入
+        String rawKey = request.getApiKey();
+        if (rawKey != null && rawKey.isBlank()) {
+            entity.setApiKey("");
+        } else if (rawKey != null) {
+            entity.setApiKey(secretCipher.encrypt(rawKey.trim()));
+        }
         entity.setSystemPrompt(request.getSystemPrompt());
         entity.setRagEnable(Boolean.FALSE.equals(request.getRagEnable())?0:1);
         entity.setTopK(request.getTopK());
         return entity;
+    }
+
+    private static String blankToNull(String v) {
+        return (v == null || v.isBlank()) ? null : v.trim();
     }
 }

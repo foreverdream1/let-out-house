@@ -5,6 +5,7 @@ import com.lethouse.billing.entity.ModelPrice;
 import com.lethouse.billing.entity.TokenUsageLog;
 import com.lethouse.billing.mapper.ModelPriceMapper;
 import com.lethouse.billing.mapper.TokenUsageLogMapper;
+import com.lethouse.billing.mapper.UserModelPriceMapper;
 import com.lethouse.common.quota.TenantQuotaMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,8 @@ class BillingServiceImplTest {
     TokenUsageLogMapper tokenUsageLogMapper;
     @Mock
     TenantQuotaMapper tenantQuotaMapper;
+    @Mock
+    UserModelPriceMapper userModelPriceMapper;
     @InjectMocks
     BillingServiceImpl service;
 
@@ -53,7 +56,7 @@ class BillingServiceImplTest {
 
         service.report(request("qwen-plus", 1000, 500), 1L);
 
-        TokenUsageLog saved = captureInserted();
+        TokenUsageLog saved  =  captureInserted();
         // 1000/1e6*0.8 = 0.0008 ; 500/1e6*2.0 = 0.001 ; 合计 0.0018
         assertThat(saved.getInputCost()).isEqualByComparingTo(new BigDecimal("0.000800"));
         assertThat(saved.getOutputCost()).isEqualByComparingTo(new BigDecimal("0.001000"));
@@ -69,7 +72,7 @@ class BillingServiceImplTest {
 
         service.report(request("unknown-model", 5000, 5000), 1L);
 
-        TokenUsageLog saved = captureInserted();
+        TokenUsageLog saved  =  captureInserted();
         assertThat(saved.getTotalCost()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(saved.getModelName()).isEqualTo("unknown-model");
         assertThat(saved.getInputTokens()).isEqualTo(5000);
@@ -89,13 +92,13 @@ class BillingServiceImplTest {
     // ---------- helpers ----------
 
     private TokenUsageLog captureInserted() {
-        ArgumentCaptor<TokenUsageLog> captor = ArgumentCaptor.forClass(TokenUsageLog.class);
+        ArgumentCaptor<TokenUsageLog> captor  =  ArgumentCaptor.forClass(TokenUsageLog.class);
         verify(tokenUsageLogMapper).insert(captor.capture());
         return captor.getValue();
     }
 
     private static UsageReportRequest request(String model, int in, int out) {
-        UsageReportRequest r = new UsageReportRequest();
+        UsageReportRequest r  =  new UsageReportRequest();
         r.setMessageId(900001L);
         r.setConversationId(1L);
         r.setAgentId(1L);
@@ -107,7 +110,7 @@ class BillingServiceImplTest {
     }
 
     private static ModelPrice price(String in, String out) {
-        ModelPrice p = new ModelPrice();
+        ModelPrice p  =  new ModelPrice();
         p.setInputPrice(new BigDecimal(in));
         p.setOutputPrice(new BigDecimal(out));
         p.setStatus(1);

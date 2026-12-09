@@ -26,7 +26,7 @@ class FileTypeValidatorTest {
 
     @Test
     void pdf_随机字节改名被拒() {
-        byte[] fake = {0x47, 0x49, 0x46, 0x38, 0x39, 0x61};   // "GIF89a"
+        byte[] fake  =  {0x47, 0x49, 0x46, 0x38, 0x39, 0x61};   // "GIF89a"
         assertThatThrownBy(() -> FileTypeValidator.assertContentMatches("pdf", fake))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("PDF")
@@ -64,7 +64,7 @@ class FileTypeValidatorTest {
 
     @Test
     void txt_含NUL字节被拒() {
-        byte[] withNul = {'a', 0, 'b'};
+        byte[] withNul  =  {'a', 0, 'b'};
         assertThatThrownBy(() -> FileTypeValidator.assertContentMatches("txt", withNul))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("纯文本");
@@ -79,8 +79,8 @@ class FileTypeValidatorTest {
     // ---------- helpers ----------
 
     private static byte[] validDocx() throws Exception {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+        ByteArrayOutputStream bos  =  new ByteArrayOutputStream();
+        try (ZipOutputStream zos  =  new ZipOutputStream(bos)) {
             zos.putNextEntry(new ZipEntry("[Content_Types].xml"));
             zos.write("<Types/>".getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();
@@ -92,8 +92,8 @@ class FileTypeValidatorTest {
     }
 
     private static byte[] zip(String entryName, String content) throws Exception {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        try (ZipOutputStream zos = new ZipOutputStream(bos)) {
+        ByteArrayOutputStream bos  =  new ByteArrayOutputStream();
+        try (ZipOutputStream zos  =  new ZipOutputStream(bos)) {
             zos.putNextEntry(new ZipEntry(entryName));
             zos.write(content.getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();

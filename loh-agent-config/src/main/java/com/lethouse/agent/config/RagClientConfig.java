@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 public class RagClientConfig {
     @Bean
     RestClient ragRestClient(@Value("${loh.rag.base-url}") String base){
-        var f = new SimpleClientHttpRequestFactory();
+        var f  =  new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(5_000);
         f.setReadTimeout(300_000);
         return RestClient.builder().baseUrl(base).requestFactory(f).build();

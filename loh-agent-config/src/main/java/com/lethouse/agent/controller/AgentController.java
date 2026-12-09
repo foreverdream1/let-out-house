@@ -12,27 +12,30 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/agent")
+/**
+ * Agent 配置接口：增删改查与启停，供对话页与分类页使用。
+ */
 public class AgentController {
 
     private final AgentService agentService;
 
     @PostMapping
     public R<Long> create(@RequestBody @Valid AgentSaveRequest req){
-        Long Id = agentService.create(req);
+        Long Id  =  agentService.create(req);
         return R.ok(Id);
     }
 
     @GetMapping("/list")
     public R<PageResult<AgentResponse>> list(@RequestParam(defaultValue = "1")int pageNum,
                                              @RequestParam(defaultValue = "10") int pageSize,
-                                             @RequestParam(required = false) String keyword){
-        PageResult<AgentResponse> list = agentService.list(pageNum, pageSize, keyword);
+                                             @RequestParam(required  =  false) String keyword){
+        PageResult<AgentResponse> list  =  agentService.list(pageNum, pageSize, keyword);
         return R.ok(list);
     }
 
     @GetMapping("/{agentId}")
     public R<AgentResponse> detail(@PathVariable Long agentId){
-        AgentResponse detail=agentService.detail(agentId);
+        AgentResponse detail = agentService.detail(agentId);
         return R.ok(detail);
     }
 

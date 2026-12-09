@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/knowledge")
 @RequiredArgsConstructor
+/**
+ * 知识库接口：CRUD 与编码唯一性校验。
+ */
 public class KnowledgeBaseController {
 
     private final KnowledgeBaseService knowledgeBaseService;
@@ -25,7 +28,7 @@ public class KnowledgeBaseController {
     public R<PageResult<KnowledgeBaseResponse>> list(
             @RequestParam(defaultValue = "1") int pageNum,
             @RequestParam(defaultValue = "10") int pageSize,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required  =  false) String keyword
     ){
         return R.ok(knowledgeBaseService.list(pageNum,pageSize,keyword));
     }

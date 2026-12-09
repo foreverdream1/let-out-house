@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 @TableName("user_model")
 public class UserModel {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Long userId;
     private String modelName;

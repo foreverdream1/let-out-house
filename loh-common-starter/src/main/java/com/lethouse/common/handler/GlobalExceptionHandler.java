@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice//专门捕获Controller的异常，并打包成R《T》
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnWebApplication(type  =  ConditionalOnWebApplication.Type.SERVLET)
 public class GlobalExceptionHandler {
 
 
-    private static final Logger log= LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger log =  LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     /**
      * 租户缺失异常：403
@@ -38,7 +38,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public R<Void> handleValidException(MethodArgumentNotValidException e){
-        FieldError firstError = e.getBindingResult().getFieldError();
+        FieldError firstError  =  e.getBindingResult().getFieldError();
         String msg = firstError==null?"参数校验失败":firstError.getField()+":"+firstError.getDefaultMessage();
         return R.fail(400,msg);
     }

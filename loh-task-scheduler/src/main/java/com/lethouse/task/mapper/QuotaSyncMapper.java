@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 
 @Mapper
+/**
+ * QuotaSyncMapper 的数据访问层（MyBatis-Plus）。
+ */
 public interface QuotaSyncMapper {
 
     /** 跨租户聚合当日用量：必须绕过租户拦截器 */

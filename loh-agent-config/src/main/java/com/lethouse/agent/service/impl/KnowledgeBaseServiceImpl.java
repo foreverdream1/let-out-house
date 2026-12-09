@@ -22,6 +22,9 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * KnowledgeBaseServiceImpl 的业务实现。
+ */
 public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     private static final String DEFAULT_EMBEDDING_MODEL="BAAI/bge-m3";
@@ -35,13 +38,13 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
         if(!KB_CODE.matcher(req.getKbCode()).matches()){
             throw new BusinessException(400,"知识库编码不合法");
         }
-        Long exists = knowledgeBaseMapper.selectCount(new LambdaQueryWrapper<KnowledgeBase>()
+        Long exists  =  knowledgeBaseMapper.selectCount(new LambdaQueryWrapper<KnowledgeBase>()
                 .eq(KnowledgeBase::getKbCode, req.getKbCode()));
         if (exists!=null&&exists>0) {
             throw new BusinessException(400,"知识库编码已存在："+req.getKbCode());
         }
-        KnowledgeBase kb = toBase(req);
-        String history = knowledgeBaseMapper.selectCollectionNameHistory(
+        KnowledgeBase kb  =  toBase(req);
+        String history  =  knowledgeBaseMapper.selectCollectionNameHistory(
                 TenantContext.getTenantId(), req.getKbCode()
         );
         if(StringUtils.hasText(history)){
@@ -60,16 +63,16 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     public PageResult<KnowledgeBaseResponse> list(int pageNum, int pageSize, String keyword) {
-        pageSize = Math.min(pageSize, 100);
-        LambdaQueryWrapper<KnowledgeBase> qw = new LambdaQueryWrapper<>();
+        pageSize  =  Math.min(pageSize, 100);
+        LambdaQueryWrapper<KnowledgeBase> qw  =  new LambdaQueryWrapper<>();
         if (StringUtils.hasText(keyword)) {
             qw.and(w->w.like(KnowledgeBase::getKbName,escapeLike(keyword))
                     .or()
                     .like(KnowledgeBase::getKbCode,escapeLike(keyword)));
         }
         qw.orderByDesc(KnowledgeBase::getId);
-        Page<KnowledgeBase> page = new Page<>(pageNum, pageSize);
-        Page<KnowledgeBase> result = knowledgeBaseMapper.selectPage(page, qw);
+        Page<KnowledgeBase> page  =  new Page<>(pageNum, pageSize);
+        Page<KnowledgeBase> result  =  knowledgeBaseMapper.selectPage(page, qw);
         return PageResult.of(result.convert(this::toResponse));
     }
 
@@ -82,7 +85,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     public void update(Long kbId, KnowledgeBaseSaveRequest req) {
-        KnowledgeBase kb = getOrThrow(kbId);
+        KnowledgeBase kb  =  getOrThrow(kbId);
         knowledgeBaseMapper.update(null,new LambdaUpdateWrapper<KnowledgeBase>()
                 .eq(KnowledgeBase::getId,kbId)
                 .set(KnowledgeBase::getKbName,req.getKbName())
@@ -95,7 +98,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
 
     @Override
     public void delete(Long kbId) {
-        KnowledgeBase kb = getOrThrow(kbId);
+        KnowledgeBase kb  =  getOrThrow(kbId);
         if (kb.getDocCount()!=null&&kb.getDocCount()>0) {
             throw new BusinessException(400,"该知识库下还有"+kb.getDocCount()+"个文档，请先删除文档");
         }
@@ -104,7 +107,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     }
 
     private KnowledgeBase toBase(KnowledgeBaseSaveRequest req){
-        KnowledgeBase kb = new KnowledgeBase();
+        KnowledgeBase kb  =  new KnowledgeBase();
         kb.setKbCode(req.getKbCode());
         kb.setKbName(req.getKbName());
         kb.setDescription(req.getDescription());
@@ -116,7 +119,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     }
 
     private KnowledgeBase getOrThrow(Long kbId){
-        KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+        KnowledgeBase kb  =  knowledgeBaseMapper.selectById(kbId);
         if (kb==null) {
             throw new BusinessException(404,"知识库不存在");
         }
@@ -124,7 +127,7 @@ public class KnowledgeBaseServiceImpl implements KnowledgeBaseService {
     }
 
     private KnowledgeBaseResponse toResponse(KnowledgeBase e) {
-        KnowledgeBaseResponse r = new KnowledgeBaseResponse();
+        KnowledgeBaseResponse r  =  new KnowledgeBaseResponse();
         r.setId(e.getId());
         r.setKbCode(e.getKbCode());
         r.setKbName(e.getKbName());

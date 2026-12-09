@@ -37,7 +37,7 @@ class QuotaGuardTest {
 
     @BeforeEach
     void setUp() {
-        guard = new QuotaGuard(redis, quotaMapper);
+        guard  =  new QuotaGuard(redis, quotaMapper);
     }
 
     @Test
@@ -106,7 +106,7 @@ class QuotaGuardTest {
     }
 
     private static TenantQuota cfg(Long tokenQuota, int hourly, int daily, int maxMb) {
-        TenantQuota q = new TenantQuota();
+        TenantQuota q  =  new TenantQuota();
         q.setTenantId(1L);
         q.setDailyTokenQuota(tokenQuota);
         q.setHourlyUploadLimit(hourly);

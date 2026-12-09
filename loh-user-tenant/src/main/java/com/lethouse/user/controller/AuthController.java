@@ -12,6 +12,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
+/**
+ * 认证接口：登录与注册，注册成功即签发 token。
+ */
 public class AuthController {
 
     private final AuthService authService;

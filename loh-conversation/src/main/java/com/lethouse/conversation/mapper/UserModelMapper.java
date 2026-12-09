@@ -7,6 +7,9 @@ import org.apache.ibatis.annotations.Select;
 import java.util.Map;
 
 @Mapper
+/**
+ * UserModelMapper 的数据访问层（MyBatis-Plus）。
+ */
 public interface UserModelMapper {
 
     /**

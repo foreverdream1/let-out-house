@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 
+/**
+ * UsageReconcileMapper 的数据访问层（MyBatis-Plus）。
+ */
 public interface UsageReconcileMapper {
 
     /**

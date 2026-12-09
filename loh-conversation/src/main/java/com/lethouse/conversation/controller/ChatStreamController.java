@@ -11,6 +11,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/conversation")
+/**
+ * 流式对话接口：以 SSE 推送 chunk / end / error 事件。
+ */
 public class ChatStreamController {
 
     private final ChatStreamService chatStreamService;

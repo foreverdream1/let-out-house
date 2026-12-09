@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 @Data
 @TableName("agent_config")
 public class AgentRef {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Integer status;
     private Long deleted;

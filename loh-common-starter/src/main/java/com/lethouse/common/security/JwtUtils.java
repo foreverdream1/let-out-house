@@ -22,16 +22,16 @@ public class JwtUtils {
 
     public JwtUtils(@Value("${loh.jwt.secret:}") String secret,
                     @Value("${loh.jwt.expire-minutes:120}") long expireMinutes) {
-        byte[] keyBytes = secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes  =  secret == null ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length<32) {
             throw  new IllegalStateException("loh.jwt.secret未配置或不足32字节（当前"+keyBytes.length+"），HS256要求至少256位");
         }
-        this.key=Keys.hmacShaKeyFor(keyBytes);
-        this.expireMillis=expireMinutes*60_000L;
+        this.key = Keys.hmacShaKeyFor(keyBytes);
+        this.expireMillis = expireMinutes*60_000L;
     }
 
     public String generateToken(Long userId,Long tenantId,String tenantCode,String username){
-        Date now = new Date();
+        Date now  =  new Date();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("tenantId",tenantId)

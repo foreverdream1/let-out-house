@@ -9,7 +9,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class TenantCheckInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        Long tenantId = TenantContext.getTenantId();
+        Long tenantId  =  TenantContext.getTenantId();
         if (tenantId==null) {
             throw new TenantMissingException("tenantId不能为空，拒绝访问");
         }

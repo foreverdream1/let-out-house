@@ -8,8 +8,8 @@ import java.io.Serializable;
 @Data
 public class R<T> implements Serializable{
 
-  private static final long serialVersionUID=1L;
-  
+  private static final long serialVersionUID = 1L;
+
   private Integer code;
   private String msg;
   private T data;
@@ -19,10 +19,10 @@ public class R<T> implements Serializable{
   }
 
   private  R(Integer code, String message, T data, String traceId) {
-    this.code = code;
-    this.msg = message;
-    this.data = data;
-    this.traceId = traceId;
+    this.code  =  code;
+    this.msg  =  message;
+    this.data  =  data;
+    this.traceId  =  traceId;
   }
 
   public static <T> R<T> ok(){

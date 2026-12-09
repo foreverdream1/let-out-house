@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("model_price")
 public class ModelPrice {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private String modelName;
     private BigDecimal inputPrice;

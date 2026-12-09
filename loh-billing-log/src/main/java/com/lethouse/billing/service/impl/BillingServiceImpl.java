@@ -26,6 +26,9 @@ import java.util.Optional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * 计费实现：按 messageId 幂等落库、按价目表计价（私有模型走用户单价）、汇总与配额查询。
+ */
 public class BillingServiceImpl implements BillingService {
 
     private final ModelPriceMapper modelPriceMapper;
@@ -37,7 +40,7 @@ public class BillingServiceImpl implements BillingService {
     @Override
     public void report(UsageReportRequest req, Long tenantId) {
         //幂等前置检查，神雕大部分重复插入的异常开销
-        Long exists = tokenUsageLogMapper.selectCount(new LambdaQueryWrapper<TokenUsageLog>()
+        Long exists  =  tokenUsageLogMapper.selectCount(new LambdaQueryWrapper<TokenUsageLog>()
                 .eq(TokenUsageLog::getTenantId, tenantId)
                 .eq(TokenUsageLog::getMessageId, req.getMessageId()));
         if (exists>0) {
@@ -45,15 +48,15 @@ public class BillingServiceImpl implements BillingService {
             return ;
         }
         //查单价，查不到按0记录
-        ModelPrice price = modelPriceMapper.selectOne(new LambdaQueryWrapper<ModelPrice>()
+        ModelPrice price  =  modelPriceMapper.selectOne(new LambdaQueryWrapper<ModelPrice>()
                 .eq(ModelPrice::getModelName, req.getModelName())
                 .eq(ModelPrice::getStatus, 1)
                 .last("limit 1"));
-        BigDecimal inPrice = price == null ? BigDecimal.ZERO : price.getInputPrice();
-        BigDecimal outPrice = price == null ? BigDecimal.ZERO : price.getOutputPrice();
+        BigDecimal inPrice  =  price == null ? BigDecimal.ZERO : price.getInputPrice();
+        BigDecimal outPrice  =  price == null ? BigDecimal.ZERO : price.getOutputPrice();
         // 平台价目表没有该模型（通常是用户私有模型）→ 用用户自定的单价，仍是 0 就记 0 元
         if (price == null && req.getUserId() != null) {
-            java.util.Map<String, Object> own = userModelPriceMapper.selectByUserAndModel(
+            java.util.Map<String, Object> own  =  userModelPriceMapper.selectByUserAndModel(
                     req.getUserId(), req.getModelName());
             if (own != null) {
                 if (own.get("inputPrice") != null) inPrice = new BigDecimal(own.get("inputPrice").toString());
@@ -62,11 +65,11 @@ public class BillingServiceImpl implements BillingService {
         }
 
         //计算价格
-        BigDecimal million = BigDecimal.valueOf(1_000_000);
-        BigDecimal inCost = BigDecimal.valueOf(req.getInputTokens()).divide(million,6, RoundingMode.HALF_UP).multiply(inPrice);
-        BigDecimal outCost = BigDecimal.valueOf(req.getOutputTokens()).divide(million,6,RoundingMode.HALF_UP).multiply(outPrice);
+        BigDecimal million  =  BigDecimal.valueOf(1_000_000);
+        BigDecimal inCost  =  BigDecimal.valueOf(req.getInputTokens()).divide(million,6, RoundingMode.HALF_UP).multiply(inPrice);
+        BigDecimal outCost  =  BigDecimal.valueOf(req.getOutputTokens()).divide(million,6,RoundingMode.HALF_UP).multiply(outPrice);
 
-        TokenUsageLog log0 = new TokenUsageLog();
+        TokenUsageLog log0  =  new TokenUsageLog();
         log0.setTenantId(tenantId);
         log0.setMessageId(req.getMessageId());
         log0.setConversationId(req.getConversationId());
@@ -92,9 +95,9 @@ public class BillingServiceImpl implements BillingService {
         // 用哨兵值代替 null：JDBC 对 null 参数无法推断类型，容易报参数类型错误
         String fromTs = (from == null || from.isBlank()) ? "1970-01-01 00:00:00" : from;
         String toTs = (to == null || to.isBlank()) ? "9999-12-31 23:59:59" : to;
-        UsageSummaryResponse resp = tokenUsageLogMapper.summarize(tenantId, fromTs, toTs);
+        UsageSummaryResponse resp  =  tokenUsageLogMapper.summarize(tenantId, fromTs, toTs);
         if (resp == null) {
-            resp = new UsageSummaryResponse();
+            resp  =  new UsageSummaryResponse();
             resp.setTotalInputTokens(0L);
             resp.setTotalOutputTokens(0L);
             resp.setTotalCost(BigDecimal.ZERO);
@@ -105,9 +108,9 @@ public class BillingServiceImpl implements BillingService {
 
     @Override
     public PageResult<TokenUsageLog> detail(Long tenantId, int pageNum, int pageSize) {
-        pageSize = Math.min(pageSize, 100);
-        Page<TokenUsageLog> page = new Page<>(pageNum, pageSize);
-        Page<TokenUsageLog> result = tokenUsageLogMapper.selectPage(page,
+        pageSize  =  Math.min(pageSize, 100);
+        Page<TokenUsageLog> page  =  new Page<>(pageNum, pageSize);
+        Page<TokenUsageLog> result  =  tokenUsageLogMapper.selectPage(page,
                 new LambdaQueryWrapper<TokenUsageLog>()
                         .eq(TokenUsageLog::getTenantId, tenantId)
                         .orderByDesc(TokenUsageLog::getId));
@@ -117,11 +120,11 @@ public class BillingServiceImpl implements BillingService {
     @Override
     public QuotaVO quota(Long tenantId) {
 
-        TenantQuota cfg = tenantQuotaMapper.selectByTenant(tenantId);
-        long used = Optional.ofNullable(tokenUsageLogMapper.sumTokensToday(tenantId)).orElse(0L);
-        long quota = (cfg == null || cfg.getDailyTokenQuota() == null) ? 0 : cfg.getDailyTokenQuota();
+        TenantQuota cfg  =  tenantQuotaMapper.selectByTenant(tenantId);
+        long used  =  Optional.ofNullable(tokenUsageLogMapper.sumTokensToday(tenantId)).orElse(0L);
+        long quota  =  (cfg == null || cfg.getDailyTokenQuota() == null) ? 0 : cfg.getDailyTokenQuota();
 
-        QuotaVO vo = new QuotaVO();
+        QuotaVO vo  =  new QuotaVO();
         vo.setDailyTokenQuota(quota);
         vo.setUsedTokens(used);
         vo.setRemainTokens(quota <= 0 ? -1 : Math.max(0, quota - used));

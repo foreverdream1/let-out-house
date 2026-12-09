@@ -21,6 +21,9 @@ import java.util.List;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * 私有模型实现：Key 用 AES-GCM 加密入库、响应只回掩码；按 (租户, 用户) 隔离。
+ */
 public class UserModelServiceImpl implements UserModelService {
 
     private final UserModelMapper userModelMapper;
@@ -29,7 +32,7 @@ public class UserModelServiceImpl implements UserModelService {
     @Override
     public List<UserModelResponse> list() {
         // tenant 由拦截器追加；user_id 显式过滤，保证"他人不可见"
-        List<UserModel> rows = userModelMapper.selectList(new LambdaQueryWrapper<UserModel>()
+        List<UserModel> rows  =  userModelMapper.selectList(new LambdaQueryWrapper<UserModel>()
                 .eq(UserModel::getUserId, TenantContext.getUserId())
                 .orderByDesc(UserModel::getId));
         return rows.stream().map(this::toResponse).toList();
@@ -40,14 +43,14 @@ public class UserModelServiceImpl implements UserModelService {
         if (!StringUtils.hasText(req.getApiKey())) {
             throw new BusinessException(400, "新建模型必须填写 API Key");
         }
-        Long exists = userModelMapper.selectCount(new LambdaQueryWrapper<UserModel>()
+        Long exists  =  userModelMapper.selectCount(new LambdaQueryWrapper<UserModel>()
                 .eq(UserModel::getUserId, TenantContext.getUserId())
                 .eq(UserModel::getModelName, req.getModelName()));
         if (exists != null && exists > 0) {
             throw new BusinessException(400, "模型标识已存在：" + req.getModelName());
         }
 
-        UserModel m = new UserModel();
+        UserModel m  =  new UserModel();
         m.setUserId(TenantContext.getUserId());
         m.setModelName(req.getModelName().trim());
         m.setLabel(req.getLabel());
@@ -67,11 +70,11 @@ public class UserModelServiceImpl implements UserModelService {
 
     @Override
     public void update(Long id, UserModelSaveRequest req) {
-        UserModel m = getOwnedOrThrow(id);
+        UserModel m  =  getOwnedOrThrow(id);
         if (!m.getModelName().equals(req.getModelName())) {
             throw new BusinessException(400, "模型标识创建后不可修改");
         }
-        LambdaUpdateWrapper<UserModel> uw = new LambdaUpdateWrapper<UserModel>()
+        LambdaUpdateWrapper<UserModel> uw  =  new LambdaUpdateWrapper<UserModel>()
                 .eq(UserModel::getId, id)
                 .set(UserModel::getLabel, req.getLabel())
                 .set(UserModel::getBaseUrl, req.getBaseUrl().trim())
@@ -93,7 +96,7 @@ public class UserModelServiceImpl implements UserModelService {
 
     /** 只能操作自己的模型：id 命中但 userId 不符时按"不存在"处理，不泄露他人数据 */
     private UserModel getOwnedOrThrow(Long id) {
-        UserModel m = userModelMapper.selectById(id);
+        UserModel m  =  userModelMapper.selectById(id);
         if (m == null || !TenantContext.getUserId().equals(m.getUserId())) {
             throw new BusinessException(404, "模型不存在");
         }
@@ -101,7 +104,7 @@ public class UserModelServiceImpl implements UserModelService {
     }
 
     private UserModelResponse toResponse(UserModel m) {
-        UserModelResponse r = new UserModelResponse();
+        UserModelResponse r  =  new UserModelResponse();
         r.setId(m.getId());
         r.setModelName(m.getModelName());
         r.setLabel(m.getLabel());

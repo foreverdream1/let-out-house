@@ -45,11 +45,14 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * 对话编排：会话校验 → 配额 → 调上游 → 解析 SSE → 落库 → 计费与指标。
+ */
 public class ChatStreamServiceImpl implements ChatStreamService {
 
 
-    private static final Integer MAX_WIDTH =20;
-    private static final int MAX_HISTORY=20;
+    private static final Integer MAX_WIDTH  = 20;
+    private static final int MAX_HISTORY = 20;
 
 
     private final RestClient billingRestClient;
@@ -74,7 +77,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
     @Override
     public void stream(Long conversationId, ChatStreamRequest request, HttpServletResponse response){
         //校验会话归属
-        Conversation conversation = conversationMapper.selectOne(
+        Conversation conversation  =  conversationMapper.selectOne(
                 new LambdaQueryWrapper<Conversation>()
                         .eq(Conversation::getId, conversationId)
                         .eq(Conversation::getUserId, TenantContext.getUserId())
@@ -83,7 +86,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             throw new BusinessException(404,"会话不存在");
         }
 
-        List<Message> recent = messageMapper.selectList(new LambdaQueryWrapper<Message>()
+        List<Message> recent  =  messageMapper.selectList(new LambdaQueryWrapper<Message>()
                 .eq(Message::getConversationId, conversationId)
                 .eq(Message::getMsgStatus, 1)
                 .orderByDesc(Message::getId)
@@ -94,12 +97,12 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         if (!Integer.valueOf(1).equals(conversation.getStatus())) {
             throw new BusinessException(400,"会话已归档");
         }
-        AgentRef agent = agentRefMapper.selectById(conversation.getAgentId());
+        AgentRef agent  =  agentRefMapper.selectById(conversation.getAgentId());
         if (agent==null||!Integer.valueOf(1).equals(agent.getStatus())) {
             throw new BusinessException(400,"Agent不存在或已停用");
         }
 
-        List<Long> kbIds = agentKbRelMapper.selectList(new LambdaQueryWrapper<AgentKbRel>()
+        List<Long> kbIds  =  agentKbRelMapper.selectList(new LambdaQueryWrapper<AgentKbRel>()
                 .eq(AgentKbRel::getAgentId, agent.getId())).stream().map(AgentKbRel::getKbId).toList();
 
         //先调上游，拿到成功响应
@@ -111,7 +114,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                 meterRegistry.counter(METRIC_CHAT, "outcome", "quota_rejected").increment();
                 throw e;
             }
-            upstream=agentRuntimeClient.send(buildRequest(conversation,request,agent,recent,kbIds),HttpResponse.BodyHandlers.ofInputStream());
+            upstream = agentRuntimeClient.send(buildRequest(conversation,request,agent,recent,kbIds),HttpResponse.BodyHandlers.ofInputStream());
         }catch (IOException e){
             Thread.currentThread().interrupt();
             throw  new BusinessException(503,"AI服务暂不可用");
@@ -124,21 +127,21 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             throw  new BusinessException(502,"AI服务返回异常");
         }
 
-        StringBuilder collected = new StringBuilder();
-        String endContent=null;
-        Integer tokenIn=null;
-        Integer tokenOut=null;
-        boolean interrupted=false;
-        String citationsJson=null;
-        String citationsWarning=null;
+        StringBuilder collected  =  new StringBuilder();
+        String endContent = null;
+        Integer tokenIn = null;
+        Integer tokenOut = null;
+        boolean interrupted = false;
+        String citationsJson = null;
+        String citationsWarning = null;
         //上游 body 作为第一个 resource 交给 try-with-resources：
         //200 之后无论哪一步抛异常（插库失败、设头失败、客户端断开），都由编译器保证先关连接再抛
-        try(InputStream upstreamBody = upstream.body();
-            BufferedReader reader = new BufferedReader(
+        try(InputStream upstreamBody  =  upstream.body();
+            BufferedReader reader  =  new BufferedReader(
                 new InputStreamReader(upstreamBody, StandardCharsets.UTF_8)
         )){
             //上游成功才落 user 消息，失败不留脏数据
-            Message userMsg = new Message();
+            Message userMsg  =  new Message();
             userMsg.setConversationId(conversationId);
             userMsg.setRole("user");
             userMsg.setContent(request.getQuery());
@@ -151,15 +154,15 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             response.setHeader("Cache-Control","no-cache");
             response.setHeader("X-Accel-Buffering","no");
 
-            ServletOutputStream out = response.getOutputStream();
+            ServletOutputStream out  =  response.getOutputStream();
             String line;
-            while((line=reader.readLine())!=null){
+            while((line = reader.readLine())!=null){
                 out.write(line.getBytes(StandardCharsets.UTF_8));
                 out.write('\n');
                 out.flush();
                 if (line.startsWith("data:")) {
                     try {
-                        JsonNode node = objectMapper.readTree(line.substring(5).trim());
+                        JsonNode node  =  objectMapper.readTree(line.substring(5).trim());
                         String type = node.path("type").asText();
                         if ("chunk".equals(type)) {
                             collected.append(node.path("content").asText(""));
@@ -177,7 +180,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             }
         } catch (IOException e) {
             //客户端主动断开（关闭页面/切换路由）走到这里，正常现象
-            interrupted=true;
+            interrupted = true;
             log.debug("SSE流被中断：conversationId={}",conversationId);
         }finally {
             persistTurn(conversationId,conversation,request.getQuery(),endContent!=null?endContent:collected.toString(),tokenIn,tokenOut,citationsJson,citationsWarning,interrupted,agent);
@@ -187,7 +190,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
     }
 
     private HttpRequest buildRequest(Conversation conversation, ChatStreamRequest request, AgentRef agent,List<Message> recent,List<Long> kbIds){
-        Map<String, Object> body = new HashMap<>();
+        Map<String, Object> body  =  new HashMap<>();
         body.put("conversationId", conversation.getId());
         body.put("agentId", conversation.getAgentId());
         body.put("query", request.getQuery());
@@ -195,7 +198,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         body.put("systemPrompt",agent.getSystemPrompt());
         body.put("modelName",agent.getModelName());
         // 用户私有模型：只有"归属当前用户"的模型才会被解析出来，他人模型查不到 → 回落全局配置
-        Map<String,Object> endpoint = userModelMapper.selectEndpoint(
+        Map<String,Object> endpoint  =  userModelMapper.selectEndpoint(
                 TenantContext.getUserId(), agent.getModelName());
         if (endpoint != null) {
             body.put("llmBaseUrl", endpoint.get("baseUrl"));
@@ -227,10 +230,10 @@ public class ChatStreamServiceImpl implements ChatStreamService {
     private void persistTurn(Long conversationId,Conversation conversation,String query,String answer,Integer tokenIn,Integer tokenOut,String citations,String citationWarning,boolean interrupted,AgentRef agent){
 
         try {
-            boolean hasAnswer = StringUtils.hasText(answer);
+            boolean hasAnswer  =  StringUtils.hasText(answer);
 
             if (hasAnswer) {
-                Message message = new Message();
+                Message message  =  new Message();
                 message.setConversationId(conversationId);
                 message.setRole("assistant");
                 message.setContent(answer);
@@ -259,7 +262,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
 
     private void reportUsage(Message message,AgentRef agent,Long conversationId){
         try {
-            Map<String, Object> body = new HashMap<>();
+            Map<String, Object> body  =  new HashMap<>();
             body.put("messageId",message.getId());
             body.put("conversationId",conversationId);
             body.put("agentId",agent.getId());

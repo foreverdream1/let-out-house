@@ -5,6 +5,9 @@ import com.lethouse.conversation.dto.ConversationCreateRequest;
 import com.lethouse.conversation.dto.ConversationResponse;
 import com.lethouse.conversation.dto.MessageResponse;
 
+/**
+ * ConversationService 的业务接口。
+ */
 public interface ConversationService {
     Long create(ConversationCreateRequest request);
 

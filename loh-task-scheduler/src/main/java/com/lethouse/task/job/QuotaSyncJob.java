@@ -15,6 +15,9 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor
+/**
+ * QuotaSyncJob 定时任务，按 cron 触发。
+ */
 public class QuotaSyncJob {
 
     private static final String LOCK_KEY="loh:job:quota-sync";
@@ -31,7 +34,7 @@ public class QuotaSyncJob {
             return ;
         }
         try {
-            List<Map<String, Object>> rows = quotaSyncMapper.sumTodayByTenant();
+            List<Map<String, Object>> rows  =  quotaSyncMapper.sumTodayByTenant();
             for (Map<String, Object> row : rows) {
                 Long tenantId = ((Number) row.get("tenantId")).longValue();
                 long used = ((Number) row.get("used")).longValue();

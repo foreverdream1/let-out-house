@@ -13,7 +13,7 @@ public class PageResult<T> {
     private long pageSize;
 
     public static <T> PageResult<T> of(IPage<T> page){
-        PageResult<T> result = new PageResult<>();
+        PageResult<T> result  =  new PageResult<>();
         result.setList(page.getRecords());
         result.setPageNum(page.getCurrent());
         result.setPageSize(page.getSize());

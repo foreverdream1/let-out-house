@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 @TableName("tenant_quota")
 public class TenantQuota {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Long tenantId;
     private Long dailyTokenQuota;

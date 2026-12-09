@@ -11,7 +11,7 @@ public class UserModelSaveRequest {
     @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", message = "模型标识只能含字母数字点横线下划线")
     private String modelName;
 
-    @Size(max = 128)
+    @Size(max  =  128)
     private String label;
 
     @NotBlank(message = "Base URL 不能为空")

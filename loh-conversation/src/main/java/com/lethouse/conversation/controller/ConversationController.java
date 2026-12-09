@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/conversation")
+/**
+ * 会话接口：创建、列表、历史消息、删除。
+ */
 public class ConversationController {
 
     private final ConversationService conversationService;

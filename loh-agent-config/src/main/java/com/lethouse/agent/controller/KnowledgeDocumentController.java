@@ -11,6 +11,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/knowledge/{kbId}/documents")
+/**
+ * KnowledgeDocumentController 的 HTTP 接口层：参数接收与结果封装。
+ */
 public class KnowledgeDocumentController {
 
     private final DocumentService documentService;

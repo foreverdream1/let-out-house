@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 @TableName("agent_kb_rel")
 public class AgentKbRel {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Long tenantId;
     private Long agentId;

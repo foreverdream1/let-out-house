@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("document")
 public class Document {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Long tenantId;
     private Long kbId;

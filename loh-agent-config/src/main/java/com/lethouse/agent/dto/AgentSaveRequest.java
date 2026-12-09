@@ -9,10 +9,10 @@ import java.util.List;
 @Data
 public class AgentSaveRequest {
     @NotBlank(message = "Agent名称不能为空")
-    @Size(max = 128)
+    @Size(max  =  128)
     private String agentName;
 
-    @Size(max=512)
+    @Size(max = 512)
     private String description;
 
     @NotBlank(message = "系统提示词不能为空")

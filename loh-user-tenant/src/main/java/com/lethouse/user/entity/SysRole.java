@@ -11,7 +11,7 @@ import java.io.Serializable;
 @TableName("sys_role")
 
 public class SysRole implements Serializable {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private String roleCode;
     private String roleName;

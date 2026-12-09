@@ -22,6 +22,9 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+/**
+ * 认证实现：校验租户状态与有效期、BCrypt 校验密码、签发 JWT；注册时同租户内用户名唯一。
+ */
 public class AuthServiceImpl implements AuthService {
 
     private final TenantMapper tenantMapper;
@@ -36,7 +39,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginResponse login(LoginRequest req) {
         // ① 查租户（tenant 表在 IGNORE_TABLES，不拼 tenant_id)
-        Tenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
+        Tenant tenant  =  tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
                 .eq(Tenant::getTenantCode, req.getTenantCode()));
         // ② 租户校验：不存在 / 停用 / 过期
         if (tenant==null||tenant.getStatus()==null||tenant.getStatus()!=1) {
@@ -49,12 +52,12 @@ public class AuthServiceImpl implements AuthService {
         // ③ 塞租户上下文 —— 下一步查 sys_user
         TenantContext.set(tenant.getId(),null,TenantContext.getRequestId());
         // ④ 查用户（拦截器自动拼 tenant_id）
-        SysUser user = sysUserMapper.selectOne(
+        SysUser user  =  sysUserMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>()
                         .eq(SysUser::getUsername, req.getUsername())
         );
-        String storedHash = user == null ? DUMMY_HASH : user.getPasswordHash();
-        boolean passwordOk = passwordEncoder.matches(req.getPassword(), storedHash);
+        String storedHash  =  user == null ? DUMMY_HASH : user.getPasswordHash();
+        boolean passwordOk  =  passwordEncoder.matches(req.getPassword(), storedHash);
         if (user==null||!passwordOk) {
             throw new BusinessException(401,"用户名或密码错误");
         }
@@ -62,13 +65,13 @@ public class AuthServiceImpl implements AuthService {
         if (user.getStatus()==null||user.getStatus()!=1) {
             throw new BusinessException(403,"账号已被停用");
         }
-        SysUser patch = new SysUser();
+        SysUser patch  =  new SysUser();
         patch.setId(user.getId());
         patch.setLastLoginAt(LocalDateTime.now());
         sysUserMapper.updateById(patch);
 
-        String token = jwtUtils.generateToken(user.getId(), tenant.getId(), tenant.getTenantCode(), user.getUsername());
-        LoginResponse response = new LoginResponse();
+        String token  =  jwtUtils.generateToken(user.getId(), tenant.getId(), tenant.getTenantCode(), user.getUsername());
+        LoginResponse response  =  new LoginResponse();
         response.setToken(token);
         response.setUserId(user.getId());
         response.setTenantId(tenant.getId());
@@ -83,7 +86,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginResponse register(RegisterRequest req) {
         // ① 租户校验（tenant 表在 IGNORE_TABLES，不会自动拼 tenant_id）
-        Tenant tenant = tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
+        Tenant tenant  =  tenantMapper.selectOne(new LambdaQueryWrapper<Tenant>()
                 .eq(Tenant::getTenantCode, req.getTenantCode()));
         if (tenant == null || tenant.getStatus() == null || tenant.getStatus() != 1) {
             throw new BusinessException(400, "租户不存在或已停用");
@@ -95,13 +98,13 @@ public class AuthServiceImpl implements AuthService {
         TenantContext.set(tenant.getId(), null, TenantContext.getRequestId());
 
         // ③ 同租户内用户名唯一（uk_tenant_username）
-        Long exists = sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
+        Long exists  =  sysUserMapper.selectCount(new LambdaQueryWrapper<SysUser>()
                 .eq(SysUser::getUsername, req.getUsername()));
         if (exists != null && exists > 0) {
             throw new BusinessException(400, "用户名已被占用");
         }
 
-        SysUser user = new SysUser();
+        SysUser user  =  new SysUser();
         user.setUsername(req.getUsername());
         user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
         user.setRealName(req.getRealName());
@@ -116,9 +119,9 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // ④ 注册即登录：直接签发 token，前端不用再跳一次登录
-        String token = jwtUtils.generateToken(user.getId(), tenant.getId(),
+        String token  =  jwtUtils.generateToken(user.getId(), tenant.getId(),
                 tenant.getTenantCode(), user.getUsername());
-        LoginResponse response = new LoginResponse();
+        LoginResponse response  =  new LoginResponse();
         response.setToken(token);
         response.setUserId(user.getId());
         response.setTenantId(tenant.getId());

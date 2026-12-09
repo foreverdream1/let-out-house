@@ -25,11 +25,11 @@ public class UsageReconcileJob {
 
     private static final String LOCK_KEY = "loh:job:usage-reconcile";
     /** 只补最近 N 天，避免每次全表扫 */
-    private static final int WINDOW_DAYS = 7;
+    private static final int WINDOW_DAYS  =  7;
     /** 单批条数 */
-    private static final int BATCH = 500;
+    private static final int BATCH  =  500;
     /** 单次最多跑几批，防止积压时把数据库打满 */
-    private static final int MAX_ROUNDS = 10;
+    private static final int MAX_ROUNDS  =  10;
 
     private final UsageReconcileMapper usageReconcileMapper;
     private final StringRedisTemplate redisTemplate;
@@ -38,16 +38,16 @@ public class UsageReconcileJob {
     @Scheduled(cron = "0 7,37 * * * ?")
     public void run() {
         // 分布式锁：多实例部署时只让一个实例执行，拿不到锁直接跳过（不排队、不阻塞）
-        Boolean got = redisTemplate.opsForValue()
+        Boolean got  =  redisTemplate.opsForValue()
                 .setIfAbsent(LOCK_KEY, "1", Duration.ofMinutes(10));
         if (!Boolean.TRUE.equals(got)) {
             log.debug("对账任务已由其他实例执行，跳过");
             return;
         }
         try {
-            int total = 0;
-            for (int round = 0; round < MAX_ROUNDS; round++) {
-                int n = usageReconcileMapper.backfill(WINDOW_DAYS, BATCH);
+            int total  =  0;
+            for (int round  =  0; round < MAX_ROUNDS; round++) {
+                int n  =  usageReconcileMapper.backfill(WINDOW_DAYS, BATCH);
                 total += n;
                 if (n < BATCH) {
                     break;   // 没补满一批，说明已经补齐

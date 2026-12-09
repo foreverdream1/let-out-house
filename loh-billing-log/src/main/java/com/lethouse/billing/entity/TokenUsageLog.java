@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("token_usage_log")
 public class TokenUsageLog {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private Long tenantId;
     private Long userId;

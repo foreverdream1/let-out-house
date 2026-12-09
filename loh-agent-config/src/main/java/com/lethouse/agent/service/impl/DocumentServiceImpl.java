@@ -39,14 +39,17 @@ import java.util.UUID;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * 文档实现：内容校验（魔数/UTF-8）→ 落盘 → 投递解析队列 → 状态回写。
+ */
 public class DocumentServiceImpl implements DocumentService {
 
     /** 与 spring.servlet.multipart.max-file-size 保持一致 */
     private static final Set<String> ALLOWED_TYPES = Set.of("pdf", "docx", "md", "txt");
 
     /** parse_status：0待解析 1解析中 2完成 3失败 */
-    private static final int PARSE_DONE = 2;
-    private static final int PARSE_FAILED = 3;
+    private static final int PARSE_DONE  =  2;
+    private static final int PARSE_FAILED  =  3;
 
     private final DocumentMapper documentMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
@@ -62,7 +65,7 @@ public class DocumentServiceImpl implements DocumentService {
     private String storageDir;
 
     /**
-     * 上传异步化开关：true=投递stream立即返回：false同步调用http
+     * 上传异步化开关：true = 投递stream立即返回：false同步调用http
      */
     @Value("${loh.rag.async-enabled}")
     private boolean asyncEnabled;
@@ -77,24 +80,24 @@ public class DocumentServiceImpl implements DocumentService {
             throw e;
         }
         // ① 校验知识库归属（租户拦截器自动带 tenant_id）
-        KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+        KnowledgeBase kb  =  knowledgeBaseMapper.selectById(kbId);
         if (kb == null || !Integer.valueOf(1).equals(kb.getStatus())) {
             throw new BusinessException(400, "知识库不存在或已停用");
         }
 
         // ② 校验文件：名、大小、类型
-        String originalName = file.getOriginalFilename();
+        String originalName  =  file.getOriginalFilename();
         if (originalName == null || originalName.isBlank()) {
             throw new BusinessException(400, "文件名不能为空");
         }
         if (file.getSize() <= 0) {
             throw new BusinessException(400, "请上传一个非空文件");
         }
-        int dot = originalName.lastIndexOf('.');
+        int dot  =  originalName.lastIndexOf('.');
         if (dot < 0) {
             throw new BusinessException(400, "文件缺少扩展名");
         }
-        String ext = originalName.substring(dot + 1).toLowerCase();
+        String ext  =  originalName.substring(dot + 1).toLowerCase();
         if (!ALLOWED_TYPES.contains(ext)) {
             throw new BusinessException(400, "仅支持 pdf / docx / md / txt 格式");
         }
@@ -102,24 +105,24 @@ public class DocumentServiceImpl implements DocumentService {
         // ②-2 内容校验：读一次字节，既用于魔数校验，也用于落盘（避免二次读取与 TOCTOU）
         byte[] content;
         try {
-            content=file.getBytes();
+            content = file.getBytes();
         }catch (IOException e){
             throw new BusinessException(500,"读取上传文件失败");
         }
         FileTypeValidator.assertContentMatches(ext,content);
 
-        Long tenantId = TenantContext.getTenantId();
+        Long tenantId  =  TenantContext.getTenantId();
 
         // ③ 同名幂等：同一知识库下同名文件视为覆盖，旧向量由 rag-service 按 document_id 清理
-        Document existing = documentMapper.selectOne(new LambdaQueryWrapper<Document>()
+        Document existing  =  documentMapper.selectOne(new LambdaQueryWrapper<Document>()
                 .eq(Document::getKbId, kbId)
                 .eq(Document::getDocName, originalName)
                 .last("limit 1"));
-        boolean isNew = existing == null;
+        boolean isNew  =  existing == null;
 
         // ④ 落盘：{storageDir}/{tenantId}/{kbId}/{uuid}.{ext}
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
-        Path target = Paths.get(storageDir, String.valueOf(tenantId), String.valueOf(kbId), fileName);
+        Path target  =  Paths.get(storageDir, String.valueOf(tenantId), String.valueOf(kbId), fileName);
         String storageKey = tenantId + "/" + kbId + "/" + fileName;
         try {
             Files.createDirectories(target.getParent());
@@ -132,7 +135,7 @@ public class DocumentServiceImpl implements DocumentService {
         // ⑤ 落库（先占位 parse_status=0 待解析）
         Document doc;
         if (isNew) {
-            doc = new Document();
+            doc  =  new Document();
             doc.setKbId(kbId);
             doc.setDocName(originalName);
             doc.setFileType(ext);
@@ -143,7 +146,7 @@ public class DocumentServiceImpl implements DocumentService {
             doc.setStatus(1);
             documentMapper.insert(doc);
         } else {
-            doc = existing;
+            doc  =  existing;
             // 注意：updateById 会忽略 null，fail_reason 要用 UpdateWrapper 显式清空
             documentMapper.update(null, new LambdaUpdateWrapper<Document>()
                     .eq(Document::getId, doc.getId())
@@ -176,10 +179,10 @@ public class DocumentServiceImpl implements DocumentService {
         // ⑥-b 同步模式（async-enabled=false 时回滚用）
 
         // ⑥ 调 rag-service 解析入库
-        int chunkCount = 0;
-        String failReason = null;
+        int chunkCount  =  0;
+        String failReason  =  null;
         try {
-            Map<String, Object> body = new HashMap<>();
+            Map<String, Object> body  =  new HashMap<>();
             body.put("docId", doc.getId());
             body.put("kbId", kbId);
             body.put("tenantId", tenantId);
@@ -187,7 +190,7 @@ public class DocumentServiceImpl implements DocumentService {
             body.put("fileType", ext);
             body.put("docName", originalName);
 
-            Map<?, ?> resp = ragRestClient.post()
+            Map<?, ?> resp  =  ragRestClient.post()
                     .uri("/api/rag/ingest")
                     .header("X-Tenant-Id", String.valueOf(tenantId))
                     .header("X-Trace-Id", String.valueOf(TenantContext.getRequestId()))
@@ -200,7 +203,7 @@ public class DocumentServiceImpl implements DocumentService {
             if (code instanceof Number n && n.intValue() == 0) {
                 Object data = resp.get("data");
                 Object cc = (data instanceof Map<?, ?> m) ? m.get("chunkCount") : null;
-                chunkCount = (cc instanceof Number n2) ? n2.intValue() : 0;
+                chunkCount  =  (cc instanceof Number n2) ? n2.intValue() : 0;
             } else {
                 failReason = "解析服务返回异常：" + (resp == null ? "空响应" : resp.get("msg"));
             }
@@ -237,13 +240,13 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public PageResult<DocumentResponse> list(Long kbId, int pageNum, int pageSize) {
-        KnowledgeBase kb = knowledgeBaseMapper.selectById(kbId);
+        KnowledgeBase kb  =  knowledgeBaseMapper.selectById(kbId);
         if (kb == null) {
             throw new BusinessException(404, "知识库不存在");
         }
-        pageSize = Math.min(pageSize, 100);
-        Page<Document> page = new Page<>(pageNum, pageSize);
-        Page<Document> result = documentMapper.selectPage(page, new LambdaQueryWrapper<Document>()
+        pageSize  =  Math.min(pageSize, 100);
+        Page<Document> page  =  new Page<>(pageNum, pageSize);
+        Page<Document> result  =  documentMapper.selectPage(page, new LambdaQueryWrapper<Document>()
                 .eq(Document::getKbId, kbId)
                 .orderByDesc(Document::getId));
         return PageResult.of(result.convert(this::toResponse));
@@ -251,7 +254,7 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     public void delete(Long kbId, Long docId) {
-        Document doc = documentMapper.selectById(docId);
+        Document doc  =  documentMapper.selectById(docId);
         if (doc == null || !doc.getKbId().equals(kbId)) {
             throw new BusinessException(404, "文档不存在");
         }
@@ -270,7 +273,7 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     private DocumentResponse toResponse(Document d) {
-        DocumentResponse r = new DocumentResponse();
+        DocumentResponse r  =  new DocumentResponse();
         r.setId(d.getId());
         r.setDocName(d.getDocName());
         r.setFileType(d.getFileType());

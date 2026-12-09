@@ -1,0 +1,20 @@
+# Google Python Style 的可机检子集（Ruff 实现）
+# 运行：uvx ruff check python/          （无需安装到项目环境）
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "N", "D", "UP", "B"]
+ignore = [
+  "D203",  # 与 D211 冲突
+  "D213",  # 多行 docstring 起始位置
+  "E501",  # 行宽由 line-length 控制
+  "B008",  # FastAPI 依赖注入惯用写法
+]
+
+[lint.pydocstyle]
+convention = "google"
+
+[lint.per-file-ignores]
+"tests/*" = ["D"]
+"__init__.py" = ["D"]

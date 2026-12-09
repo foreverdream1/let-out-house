@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("knowledge_base")
 public class KnowledgeBase {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private String kbCode;
     private String kbName;

@@ -10,6 +10,9 @@ import org.slf4j.MDC;
 import java.io.IOException;
 import java.util.UUID;
 
+/**
+ * TenantFilter 请求过滤器。
+ */
 public class TenantFilter extends OncePerRequestFilter {
 
     private static final String HEADER_TENANT_ID="X-Tenant-Id";
@@ -19,9 +22,9 @@ public class TenantFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
-            Long tenantId = parseLong(request.getHeader(HEADER_TENANT_ID));
-            Long userId = parseLong(request.getHeader(HEADER_USER_ID));
-            String requestId = request.getHeader(HEADER_REQUEST_ID);
+            Long tenantId  =  parseLong(request.getHeader(HEADER_TENANT_ID));
+            Long userId  =  parseLong(request.getHeader(HEADER_USER_ID));
+            String requestId  =  request.getHeader(HEADER_REQUEST_ID);
             String traceId=request.getHeader("X-Trace-Id");
             if(traceId==null||traceId.isBlank()){
                 traceId=UUID.randomUUID().toString().replace("-", "");

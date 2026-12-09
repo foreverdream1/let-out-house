@@ -23,14 +23,14 @@ import java.util.Base64;
 public class SecretCipher {
 
     private static final String DEV_FALLBACK = "loh-dev-only-secret-change-me";
-    private static final int IV_LEN = 12;
-    private static final int TAG_BITS = 128;
+    private static final int IV_LEN  =  12;
+    private static final int TAG_BITS  =  128;
 
     private final SecretKeySpec key;
-    private final SecureRandom random = new SecureRandom();
+    private final SecureRandom random  =  new SecureRandom();
 
     public SecretCipher(@Value("${loh.secret-key:}") String rawKey) {
-        String seed = (rawKey == null || rawKey.isBlank()) ? DEV_FALLBACK : rawKey;
+        String seed  =  (rawKey == null || rawKey.isBlank()) ? DEV_FALLBACK : rawKey;
         if (rawKey == null || rawKey.isBlank()) {
             log.warn("未配置 LOH_SECRET_KEY，使用内置开发密钥；生产环境必须配置，否则密钥可被反推");
         }
@@ -48,12 +48,12 @@ public class SecretCipher {
             return null;
         }
         try {
-            byte[] iv = new byte[IV_LEN];
+            byte[] iv  =  new byte[IV_LEN];
             random.nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] ct = cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
-            byte[] out = new byte[iv.length + ct.length];
+            byte[] ct  =  cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8));
+            byte[] out  =  new byte[iv.length + ct.length];
             System.arraycopy(iv, 0, out, 0, iv.length);
             System.arraycopy(ct, 0, out, iv.length, ct.length);
             return Base64.getEncoder().encodeToString(out);
@@ -67,12 +67,12 @@ public class SecretCipher {
             return null;
         }
         try {
-            byte[] all = Base64.getDecoder().decode(encrypted);
-            byte[] iv = new byte[IV_LEN];
+            byte[] all  =  Base64.getDecoder().decode(encrypted);
+            byte[] iv  =  new byte[IV_LEN];
             System.arraycopy(all, 0, iv, 0, IV_LEN);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] pt = cipher.doFinal(all, IV_LEN, all.length - IV_LEN);
+            byte[] pt  =  cipher.doFinal(all, IV_LEN, all.length - IV_LEN);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (Exception e) {
             log.warn("解密失败（可能是密钥变更），按未配置处理");
@@ -82,7 +82,7 @@ public class SecretCipher {
 
     /** 展示用掩码：sk-abcd****wxyz */
     public String mask(String encrypted) {
-        String plain = decrypt(encrypted);
+        String plain  =  decrypt(encrypted);
         if (plain == null || plain.isBlank()) {
             return null;
         }

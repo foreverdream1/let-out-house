@@ -27,10 +27,13 @@ import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
+/**
+ * AuthGlobalFilter 请求过滤器。
+ */
 public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
 
-    private static final Logger log= LoggerFactory.getLogger(AuthGlobalFilter.class);
+    private static final Logger log =  LoggerFactory.getLogger(AuthGlobalFilter.class);
     private static final String HEADER_AUTH="Authorization";
     private static final String BEARER="Bearer ";
 
@@ -43,27 +46,27 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
         if (HttpMethod.OPTIONS.equals(exchange.getRequest().getMethod())) {
             return chain.filter(exchange);
         }
-        String path = exchange.getRequest().getURI().getPath();
+        String path  =  exchange.getRequest().getURI().getPath();
         //白名单放行
         if (isWhiteList(path)) {
             return chain.filter(exchange);
         }
         //取token
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HEADER_AUTH);
+        String authHeader  =  exchange.getRequest().getHeaders().getFirst(HEADER_AUTH);
         if (authHeader==null||!authHeader.regionMatches(true,0,BEARER,0,BEARER.length())) {
             return unauthorized(exchange,"缺少认证凭证");
         }
-        String token = authHeader.substring(BEARER.length());
+        String token  =  authHeader.substring(BEARER.length());
         //验签
-        Claims claims = jwtUtils.parseToken(token);
+        Claims claims  =  jwtUtils.parseToken(token);
         if (claims==null) {
             return unauthorized(exchange,"Token 无效或已过期");
         }
 
-        Long userId = jwtUtils.getUserId(claims);
-        Long tenantId = jwtUtils.getTenantId(claims);
+        Long userId  =  jwtUtils.getUserId(claims);
+        Long tenantId  =  jwtUtils.getTenantId(claims);
         //覆盖写header
-        ServerHttpRequest mutated = exchange.getRequest().mutate().headers(h -> {
+        ServerHttpRequest mutated  =  exchange.getRequest().mutate().headers(h -> {
             h.set("X-User-Id", String.valueOf(userId));
             h.set("X-Tenant-Id", String.valueOf(tenantId));
             if (h.getFirst("X-Request-Id") == null) {
@@ -86,22 +89,22 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange,String msg){
-        ServerHttpResponse response = exchange.getResponse();
+        ServerHttpResponse response  =  exchange.getResponse();
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         String traceId = exchange.getRequest().getHeaders().getFirst("X-Trace-Id");
-        R<Void> body = R.fail(401, msg);
+        R<Void> body  =  R.fail(401, msg);
         if (traceId!=null) {
             body.setTraceId(traceId);
         }
         byte[] bytes;
         try{
 
-            bytes=new ObjectMapper().writeValueAsBytes(body);
+            bytes = new ObjectMapper().writeValueAsBytes(body);
         }catch (JsonProcessingException e){
             bytes="{\"code\":401,\"msg\":\"unauthorized\"}".getBytes(StandardCharsets.UTF_8);
         }
-        DataBuffer buffer = response.bufferFactory().wrap(bytes);
+        DataBuffer buffer  =  response.bufferFactory().wrap(bytes);
         return response.writeWith(Mono.just(buffer));
     }
 }

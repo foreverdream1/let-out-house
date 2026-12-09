@@ -11,15 +11,15 @@ import java.time.LocalDateTime;
 @Data
 @TableName("agent_config")
 public class AgentConfig {
-    @TableId(type = IdType.AUTO)
+    @TableId(type  =  IdType.AUTO)
     private Long id;
     private String agentName;
     private String description;
     private String systemPrompt;
     private String modelName;
-    /** 自定义 LLM Base URL，空=用全局 */
+    /** 自定义 LLM Base URL，空 = 用全局 */
     private String baseUrl;
-    /** AES-GCM 密文，空=用全局 */
+    /** AES-GCM 密文，空 = 用全局 */
     private String apiKey;
     private Integer ragEnable;
     private Integer maxToken;

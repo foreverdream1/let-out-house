@@ -6,6 +6,9 @@ import com.lethouse.billing.entity.TokenUsageLog;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+/**
+ * TokenUsageLogMapper 的数据访问层（MyBatis-Plus）。
+ */
 public interface TokenUsageLogMapper extends BaseMapper<TokenUsageLog> {
 
     @Select("SELECT COALESCE(SUM(input_tokens),0) AS totalInputTokens, " +

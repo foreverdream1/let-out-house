@@ -13,6 +13,9 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/model")
+/**
+ * 用户私有模型接口：模型名 + Base URL + API Key，仅对归属用户可见可用。
+ */
 public class UserModelController {
 
     private final UserModelService userModelService;

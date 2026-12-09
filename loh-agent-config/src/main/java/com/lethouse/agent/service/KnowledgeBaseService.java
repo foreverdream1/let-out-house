@@ -6,6 +6,9 @@ import com.lethouse.common.result.PageResult;
 
 import java.util.List;
 
+/**
+ * KnowledgeBaseService 的业务接口。
+ */
 public interface KnowledgeBaseService {
 
     Long create(KnowledgeBaseSaveRequest req);

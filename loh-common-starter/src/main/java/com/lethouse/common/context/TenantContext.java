@@ -4,7 +4,7 @@ public final class TenantContext {
 
     private TenantContext(){}
 
-    private static final ThreadLocal<TenantInfo> HOLDER=new ThreadLocal<>();
+    private static final ThreadLocal<TenantInfo> HOLDER = new ThreadLocal<>();
 
 
     public static void set(Long tenantId,Long userId,String requestId){
@@ -12,17 +12,17 @@ public final class TenantContext {
     }
 
     public static Long getTenantId(){
-        TenantInfo info = HOLDER.get();
+        TenantInfo info  =  HOLDER.get();
         return info==null?null:info.tenantId();
     }
 
     public static Long getUserId(){
-        TenantInfo info = HOLDER.get();
+        TenantInfo info  =  HOLDER.get();
         return info==null?null:info.userId();
     }
 
     public static String getRequestId(){
-        TenantInfo info = HOLDER.get();
+        TenantInfo info  =  HOLDER.get();
         return info==null?null:info.requestId();
     }
 

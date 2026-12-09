@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 public class BillingClientConfig {
     @Bean
     RestClient billingRestClient(@Value("${loh.billing.base-url}")String base){
-        var f=new SimpleClientHttpRequestFactory();
+        var f = new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(3_000);
         f.setReadTimeout(5_000);
         return RestClient.builder().baseUrl(base).requestFactory(f).build();

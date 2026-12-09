@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+/**
+ * 租户配额的数据访问层（绕过租户拦截器，供定时任务与内部调用）。
+ */
 public interface TenantQuotaMapper extends BaseMapper<TenantQuota> {
 
     /**

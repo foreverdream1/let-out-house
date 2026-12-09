@@ -6,6 +6,9 @@ import com.lethouse.billing.entity.TokenUsageLog;
 import com.lethouse.common.dto.QuotaVO;
 import com.lethouse.common.result.PageResult;
 
+/**
+ * BillingService 的业务接口。
+ */
 public interface BillingService {
     void report(UsageReportRequest req,Long tenantId);
 

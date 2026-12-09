@@ -5,7 +5,7 @@ public class BusinessException extends RuntimeException{
 
     public BusinessException(int code,String msg){
         super(msg);
-        this.code=code;
+        this.code = code;
 
     }
 

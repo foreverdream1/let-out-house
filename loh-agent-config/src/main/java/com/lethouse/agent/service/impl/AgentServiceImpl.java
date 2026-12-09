@@ -23,6 +23,9 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+/**
+ * Agent 配置实现：保存时校验知识库归属，查询时组装关联知识库。
+ */
 public class AgentServiceImpl implements AgentService {
 
 
@@ -32,25 +35,25 @@ public class AgentServiceImpl implements AgentService {
     private final com.lethouse.common.security.SecretCipher secretCipher;
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor  =  Exception.class)
     public Long create(AgentSaveRequest request) {
         //名称查询（唯一键是（tenantId，agent——Name，deleted）重复会抛出异常DuplicateKeyException
-        Long exists = agentConfigMapper.selectCount(new LambdaQueryWrapper<AgentConfig>()
+        Long exists  =  agentConfigMapper.selectCount(new LambdaQueryWrapper<AgentConfig>()
                 .eq(AgentConfig::getAgentName, request.getAgentName()));
         if (exists>0) {
             throw new BusinessException(409,"Agent名称已存在");
         }
         //校验知识库归属，必须在插入agent之前，避免脏数据
-        List<Long> kbIds = request.getKnowledgeBaseIds() == null ? List.of() : request.getKnowledgeBaseIds();
+        List<Long> kbIds  =  request.getKnowledgeBaseIds() == null ? List.of() : request.getKnowledgeBaseIds();
         validateKbIds(kbIds);
         //插入主表
-        AgentConfig entity = toConfig(request);
+        AgentConfig entity  =  toConfig(request);
         entity.setStatus(1);
         entity.setCreatedBy(TenantContext.getUserId());
         //字段赋值
         agentConfigMapper.insert(entity);
         for (Long kbId : kbIds) {
-            AgentKbRel rel = new AgentKbRel();
+            AgentKbRel rel  =  new AgentKbRel();
             rel.setAgentId(entity.getId());
             rel.setKbId(kbId);
             agentKbRelMapper.insert(rel);
@@ -59,22 +62,22 @@ public class AgentServiceImpl implements AgentService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor  =  Exception.class)
     public void update(Long agentId, AgentSaveRequest request) {
-        AgentConfig exist = agentConfigMapper.selectById(agentId);
+        AgentConfig exist  =  agentConfigMapper.selectById(agentId);
         if (exist==null) {
             throw new BusinessException(404,"Agent不存在");
         }
-        List<Long> kbIds = request.getKnowledgeBaseIds() == null ? List.of() : request.getKnowledgeBaseIds();
+        List<Long> kbIds  =  request.getKnowledgeBaseIds() == null ? List.of() : request.getKnowledgeBaseIds();
         validateKbIds(kbIds);
-        AgentConfig patch = toConfig(request);
+        AgentConfig patch  =  toConfig(request);
         patch.setId(agentId);
         patch.setUpdatedBy(TenantContext.getUserId());
         agentConfigMapper.updateById(patch);
         agentKbRelMapper.delete(new LambdaQueryWrapper<AgentKbRel>()
                 .eq(AgentKbRel::getAgentId,agentId));
         for (Long kbId : kbIds) {
-            AgentKbRel rel = new AgentKbRel();
+            AgentKbRel rel  =  new AgentKbRel();
             rel.setAgentId(agentId);
             rel.setKbId(kbId);
             agentKbRelMapper.insert(rel);
@@ -82,9 +85,9 @@ public class AgentServiceImpl implements AgentService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor  =  Exception.class)
     public void delete(Long agentId) {
-        AgentConfig exist = agentConfigMapper.selectById(agentId);
+        AgentConfig exist  =  agentConfigMapper.selectById(agentId);
         if (exist==null) {
             throw new BusinessException(404,"Agent不存在");
         }
@@ -94,23 +97,23 @@ public class AgentServiceImpl implements AgentService {
 
     @Override
     public PageResult<AgentResponse> list(int pageNum, int pageSize, String keyword) {
-        pageSize = Math.min(pageSize, 100);
-        Page<AgentConfig> page = new Page<>(pageNum, pageSize);
-        LambdaQueryWrapper<AgentConfig> wrapper = new LambdaQueryWrapper<AgentConfig>()
+        pageSize  =  Math.min(pageSize, 100);
+        Page<AgentConfig> page  =  new Page<>(pageNum, pageSize);
+        LambdaQueryWrapper<AgentConfig> wrapper  =  new LambdaQueryWrapper<AgentConfig>()
                 .like(StringUtils.hasText(keyword), AgentConfig::getAgentName, keyword)
                 .orderByDesc(AgentConfig::getId);
-        Page<AgentConfig> agentConfigPage = agentConfigMapper.selectPage(page, wrapper);
+        Page<AgentConfig> agentConfigPage  =  agentConfigMapper.selectPage(page, wrapper);
         return PageResult.of(agentConfigPage.convert(this::toResponse));
     }
 
     @Override
     public AgentResponse detail(Long agentId) {
-        AgentConfig agentConfig = agentConfigMapper.selectById(agentId);
+        AgentConfig agentConfig  =  agentConfigMapper.selectById(agentId);
         if (agentConfig==null) {
             throw new BusinessException(404,"Agent不存在");
         }
-        AgentResponse response = toResponse(agentConfig);
-        List<AgentKbRel> kbrel = agentKbRelMapper.selectList(new LambdaQueryWrapper<AgentKbRel>().eq(AgentKbRel::getAgentId, agentId));
+        AgentResponse response  =  toResponse(agentConfig);
+        List<AgentKbRel> kbrel  =  agentKbRelMapper.selectList(new LambdaQueryWrapper<AgentKbRel>().eq(AgentKbRel::getAgentId, agentId));
         response.setKnowledgeBaseIds(kbrel.stream().map(AgentKbRel::getKbId).toList());
         return response;
     }
@@ -120,14 +123,14 @@ public class AgentServiceImpl implements AgentService {
         if (kbIds.isEmpty()) {
             return ;
         }
-        List<KnowledgeBase> found = knowledgeBaseMapper.selectBatchIds(kbIds);
+        List<KnowledgeBase> found  =  knowledgeBaseMapper.selectBatchIds(kbIds);
         if (found.size()!=kbIds.size()) {
             throw new BusinessException(400,"部分知识库不存在或不属于当前租户");
         }
     }
 
     private AgentResponse toResponse(AgentConfig e){
-        AgentResponse r = new AgentResponse();
+        AgentResponse r  =  new AgentResponse();
         r.setAgentId(e.getId());
         r.setAgentName(e.getAgentName());
         r.setDescription(e.getDescription());
@@ -146,7 +149,7 @@ public class AgentServiceImpl implements AgentService {
     }
 
     private AgentConfig toConfig(AgentSaveRequest request){
-        AgentConfig entity = new AgentConfig();
+        AgentConfig entity  =  new AgentConfig();
         entity.setDescription(request.getDescription());
         entity.setAgentName(request.getAgentName());
         entity.setMaxToken(request.getMaxToken());
@@ -154,7 +157,7 @@ public class AgentServiceImpl implements AgentService {
         entity.setModelName(request.getModelName());
         entity.setBaseUrl(blankToNull(request.getBaseUrl()));
         // apiKey: null=不修改（沿用旧值）, ""=清除, 非空=加密后写入
-        String rawKey = request.getApiKey();
+        String rawKey  =  request.getApiKey();
         if (rawKey != null && rawKey.isBlank()) {
             entity.setApiKey("");
         } else if (rawKey != null) {

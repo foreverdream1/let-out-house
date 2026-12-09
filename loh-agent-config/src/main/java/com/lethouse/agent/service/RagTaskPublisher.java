@@ -24,7 +24,7 @@ public class RagTaskPublisher {
     private String streamKey;
 
     public void publishDocParse(Long docId,Long kbId,Long tenantId,String filePath,String fileType,String docName){
-        Map<String ,String > msg=new HashMap<>();
+        Map<String ,String > msg = new HashMap<>();
         msg.put("docId",String.valueOf(docId));
         msg.put("kbId",String.valueOf(kbId));
         msg.put("tenantId",String.valueOf(tenantId));
@@ -33,8 +33,8 @@ public class RagTaskPublisher {
         msg.put("docName",docName==null?"":docName);
         msg.put("traceId", MDC.get("traceId")==null?"":MDC.get("traceId"));
 
-        MapRecord<String, String, String> record = StreamRecords.mapBacked(msg).withStreamKey(streamKey);
-        var msgId = redisTemplate.opsForStream().add(record);
+        MapRecord<String, String, String> record  =  StreamRecords.mapBacked(msg).withStreamKey(streamKey);
+        var msgId  =  redisTemplate.opsForStream().add(record);
         log.info("已投递解析任务：docId={},msgId={}",docId,msgId);
     }
 

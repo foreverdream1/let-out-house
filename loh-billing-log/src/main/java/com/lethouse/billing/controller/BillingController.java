@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/billing")
+/**
+ * 计费接口：用量汇总、明细与当前配额。
+ */
 public class BillingController {
 
     private final BillingService billingService;
@@ -25,8 +28,8 @@ public class BillingController {
     }
 
     @GetMapping("/summary")
-    public R<UsageSummaryResponse> summary(@RequestParam(required = false)String from,
-                                           @RequestParam(required = false)String to,
+    public R<UsageSummaryResponse> summary(@RequestParam(required  =  false)String from,
+                                           @RequestParam(required  =  false)String to,
                                            @RequestHeader("X-Tenant-Id")Long tenantId){
         return R.ok(billingService.summary(tenantId, from, to));
     }

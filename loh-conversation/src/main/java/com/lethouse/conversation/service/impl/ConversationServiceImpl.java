@@ -25,6 +25,9 @@ import org.springframework.util.StringUtils;
 @Slf4j
 @Service
 @RequiredArgsConstructor
+/**
+ * 会话实现：分页与历史消息组装（含引用与引用校验提示）。
+ */
 public class ConversationServiceImpl implements ConversationService {
 
 
@@ -36,12 +39,12 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     public Long create(ConversationCreateRequest request) {
         //校验Agent存在其启用
-        AgentRef agent = agentRefMapper.selectById(request.getAgentId());
+        AgentRef agent  =  agentRefMapper.selectById(request.getAgentId());
         if (agent==null||!Integer.valueOf(1).equals(agent.getStatus())) {
             throw new BusinessException(400,"Agent不存在或已停用");
         }
         //插入对话
-        Conversation conversation = new Conversation();
+        Conversation conversation  =  new Conversation();
         conversation.setUserId(TenantContext.getUserId());
         conversation.setAgentId(request.getAgentId());
         conversation.setTitle(StringUtils.hasText(request.getTitle())?request.getTitle():"新对话");
@@ -53,9 +56,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     public PageResult<ConversationResponse> list(int pageNum, int pageSize) {
-         pageSize = Math.min(pageSize, 100);
-        Page<Conversation> page = new Page<>(pageNum, pageSize);
-        Page<Conversation> result = conversationMapper.selectPage(page, new LambdaQueryWrapper<Conversation>()
+         pageSize  =  Math.min(pageSize, 100);
+        Page<Conversation> page  =  new Page<>(pageNum, pageSize);
+        Page<Conversation> result  =  conversationMapper.selectPage(page, new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getUserId, TenantContext.getUserId())
                 .orderByDesc(Conversation::getId));
         return PageResult.of(result.convert(this::toResponse));
@@ -63,15 +66,15 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     public PageResult<MessageResponse> history(Long conversationId, int pageNum, int pageSize) {
-        Long owned = conversationMapper.selectCount(new LambdaQueryWrapper<Conversation>()
+        Long owned  =  conversationMapper.selectCount(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId)
                 .eq(Conversation::getUserId, TenantContext.getUserId()));
         if (owned==0) {
             throw new BusinessException(404,"会话不存在");
         }
-         pageSize = Math.min(pageSize, 100);
-        Page<Message> page = new Page<>(pageNum, pageSize);
-        Page<Message> result = messageMapper.selectPage(page, new LambdaQueryWrapper<Message>()
+         pageSize  =  Math.min(pageSize, 100);
+        Page<Message> page  =  new Page<>(pageNum, pageSize);
+        Page<Message> result  =  messageMapper.selectPage(page, new LambdaQueryWrapper<Message>()
                 .eq(Message::getConversationId, conversationId)
                 .orderByAsc(Message::getId));
         return PageResult.of(result.convert(this::toResponse));
@@ -79,7 +82,7 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     public void delete(Long conversationId) {
-        Long owned = conversationMapper.selectCount(new LambdaQueryWrapper<Conversation>()
+        Long owned  =  conversationMapper.selectCount(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, conversationId)
                 .eq(Conversation::getUserId, TenantContext.getUserId()));
         if (owned==0) {
@@ -89,7 +92,7 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private ConversationResponse toResponse(Conversation e){
-        ConversationResponse r = new ConversationResponse();
+        ConversationResponse r  =  new ConversationResponse();
         r.setTitle(e.getTitle());
         r.setMessageCount(e.getMessageCount());
         r.setAgentId(e.getAgentId());
@@ -100,7 +103,7 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     private MessageResponse toResponse(Message e){
-        MessageResponse r = new MessageResponse();
+        MessageResponse r  =  new MessageResponse();
         r.setContent(e.getContent());
         r.setRole(e.getRole());
         r.setCreatedAt(e.getCreatedAt());

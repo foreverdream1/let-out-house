@@ -10,11 +10,14 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnWebApplication(type  =  ConditionalOnWebApplication.Type.SERVLET)
+/**
+ * CommonWebConfig 的装配配置。
+ */
 public class CommonWebConfig implements WebMvcConfigurer {
     @Bean
     public FilterRegistrationBean<TenantFilter> tenantFilter(){
-        FilterRegistrationBean<TenantFilter> bean = new FilterRegistrationBean<>(new TenantFilter());
+        FilterRegistrationBean<TenantFilter> bean  =  new FilterRegistrationBean<>(new TenantFilter());
         bean.addUrlPatterns("/*");
         bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
         return bean;

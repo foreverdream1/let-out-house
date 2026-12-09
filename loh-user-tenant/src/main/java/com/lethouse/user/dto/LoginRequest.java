@@ -8,7 +8,7 @@ import lombok.Data;
 public class LoginRequest {
 
     @NotBlank(message = "租户编码不能为空")
-    @Size(max = 64)
+    @Size(max  =  64)
     private String tenantCode;
     @NotBlank(message = "用户名不能为空")
     @Size(max = 64,message = "用户名不能过长")

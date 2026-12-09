@@ -104,6 +104,14 @@
 - 超额返回 `429`：对话在 SSE 前置拦截，上传在服务入口拦截
 - 每 5 分钟用 `token_usage_log` 真值纠偏一次（Redis 计数只是缓存，明细才是事实）
 
+### 用户私有模型
+
+- 用户可自建模型：**模型名 + Base URL + API Key**，适配任意 OpenAI 兼容端点（含自建 vLLM / Ollama / 第三方代理）
+- Key 用 **AES-256-GCM 加密**存储（密钥来自 `LOH_SECRET_KEY`），接口只回 `sk-a****wxyz` 掩码，永不回显明文
+- **严格按人隔离**：所有查询强制 `user_id = 当前登录用户`，他人既看不到也用不了；同模型名可指向不同端点
+- 运行时按 `(租户, 用户, 模型名)` 解析端点并透传给执行面，未配置则回落全局 `.env`
+- 支持自定义单价（元/百万 token），计费优先级：**平台价目表 > 用户私有单价 > 0 元**
+
 ### 平台能力
 
 - JWT + 多租户隔离，网关强制覆盖 `X-Tenant-Id` 防伪造
@@ -400,6 +408,23 @@ Python 侧无框架兜底：所有 SQL 手写 tenant_id，跨表 JOIN 两张表�
 `code = 0` 表示成功；HTTP 状态码恒为 200（网关层 401 除外）。
 
 ---
+
+## 代码规范
+
+课程要求符合 Google 编程规范，本项目提供**可运行的证据**而不是口头承诺：
+
+```bash
+bash scripts/style-check.sh              # 零依赖自查：行宽/Tab/行尾空白/赋值空格/注释覆盖
+mvn -Pstyle checkstyle:check             # Google Java Style 子集（按需，不拖慢日常构建）
+uvx ruff check python/                   # Google Python Style 子集（免安装）
+```
+
+| 项 | 现状 |
+|---|---|
+| Java 类级 Javadoc | controller / service / mapper / util / config / job 包 **100% 覆盖** |
+| 缩进 / 行宽 | 4 空格（0 Tab）；Java·Python 行宽 ≤100 列 |
+| 命名 | 类型 UpperCamel、方法与变量 lowerCamel、常量 UPPER_SNAKE |
+| 详细数据与取舍说明 | [`docs/code-style-report.md`](docs/code-style-report.md) |
 
 ## 测试与验证
 
